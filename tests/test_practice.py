@@ -105,8 +105,8 @@ class PracticeServiceTests(Fixture,unittest.TestCase):
     def test_task_only_viva_is_a_prompt_not_a_fabricated_worked_answer(self):
         note=self.knowledge.save_note('Lab task','OS','Write a C program to demonstrate a parent process communicating with its child.')
         session=self.service.viva(self.service.source('note',note['id']))
-        self.assertIn('approach',session['questions'][0]['question'])
-        self.assertIn('not a worked answer',session['questions'][0]['support_label'])
+        self.assertIn('Write a C program',session['questions'][0]['question'])
+        self.assertIn('does not supply a worked answer',session['questions'][0]['support_label'])
 
     def test_schema_ten_upgrade_retains_chat_and_notes(self):
         oldpath=self.root/'older.sqlite3'
@@ -196,10 +196,10 @@ class PracticeUiTests(Fixture,unittest.TestCase):
         self.assertGreaterEqual(panel.evidence_browser.height(),220)
         self.assertTrue(panel.full_evidence_button.isVisible());self.assertFalse(panel.quiz_button.isVisible())
         panel.close();panel.deleteLater();self.app.processEvents()
-    def test_task_only_sources_default_to_recall_with_an_explanation(self):
+    def test_task_only_sources_default_to_original_questions(self):
         note=self.knowledge.save_note('Lab questions','Lab','Write a C program to simulate the FCFS scheduling algorithm.')
         dialog=PracticeSetupDialog(self.service,note['topic_id'],('note',note['id']))
-        self.assertEqual('recall',dialog.mode_combo.currentData());self.assertTrue(dialog.task_source_hint)
+        self.assertEqual('paper',dialog.mode_combo.currentData());self.assertTrue(dialog.task_source_hint)
         dialog.deleteLater();self.app.processEvents()
 
     def test_practice_page_scrolls_at_desktop_panel_height(self):

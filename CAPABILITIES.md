@@ -7,7 +7,19 @@ This file is the source of truth for what Amigo's starter code supports. Update 
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
 
-## Latest delivery — interactive practice and evidence
+## Latest delivery — contextual quiz correction
+
+- [x] Distinguish question sheets, explanatory notes and labelled worked solutions before generation.
+- [x] Preserve complete original questions and numerical givens, with topic focus and full-source provenance.
+- [x] A 23-question sourced OS concept pack covers topics actually found in the selected source; it does not pretend the PDF contains its answers.
+- [x] Remove generic filler choices, reject clause fragments, and block source-only answer generation from unsolved question sheets.
+- [x] Recompute modes/focus on source changes; keep source text contiguous and disclose bounded coverage.
+- [x] Verified against the reported indexed PDF in isolation; 211 checks: 206 passed, 5 skipped.
+- [ ] Reviewed concept packs for other subjects and general pedagogical reliability of small-model generation remain future work.
+
+See CONTEXTUAL_QUIZ_FIX.md for behavior, evidence and reference sources.
+
+## Previous delivery — interactive practice and evidence
 
 - [x] One-question quiz cards, wrapping answers, immediate textual/color feedback, locked checked answers, progress, points/percentage results and review.
 - [x] Instant MCQs derived from note facts; separately labelled source recall and experimental quote-grounded AI concept checks.

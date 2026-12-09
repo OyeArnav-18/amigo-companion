@@ -7,6 +7,8 @@ from .features import LearningService
 from .knowledge import KnowledgeService, _safe_root, _safe_relative_file
 from .storage import _now
 from .learning_path_assessment import recall_questions, fact_questions
+from .source_context import source_profile,quiz_quality,statement_candidates
+from .reviewed_questions import topic_questions,VERSION
 
 
 class PracticeService:
@@ -57,17 +59,19 @@ class PracticeService:
                 args=(record_id,record_id)
             base=' FROM knowledge_chunks c LEFT JOIN material_index_state s ON s.material_id=c.material_id WHERE '+where
             total=connection.execute('SELECT COUNT(*)'+base,args).fetchone()[0]
-            offsets=range(total) if total<=8 else [round(index*(total-1)/7) for index in range(8)]
-            chunks=[dict(connection.execute('SELECT c.*'+base+' ORDER BY CASE WHEN c.note_id IS NOT NULL THEN 0 ELSE 1 END,c.part_no,c.id LIMIT 1 OFFSET ?',(*args,offset)).fetchone()) for offset in offsets]
+            offsets=range(min(total,32))
+            chunks=[dict(connection.execute('SELECT c.*'+base+' ORDER BY CASE WHEN c.note_id IS NOT NULL THEN 0 ELSE 1 END,COALESCE(c.note_id,c.material_id),c.part_no,c.id LIMIT 1 OFFSET ?',(*args,offset)).fetchone()) for offset in offsets]
             topic=connection.execute('SELECT name FROM topics WHERE id=?',(topic_id,)).fetchone()
         if not chunks or not topic:raise AmigoServiceError('Save or index readable notes for this topic before starting practice.')
-        if len(chunks)>8:
-            chunks=[chunks[round(index*(len(chunks)-1)/7)] for index in range(8)]
         for chunk in chunks:
-            chunk['body']=str(chunk['body'])[:1000]
+            chunk['body']=str(chunk['body'])[:6000]
             chunk['reference']=self.knowledge.source_path(chunk)+(f", {chunk['source_locator']}" if chunk['source_locator'] else '')
+        profile=source_profile(chunks)
+        if total>len(chunks):
+            profile['questions']=profile['questions'][:-1]
+            profile['summary']+=' · first '+str(len(chunks))+' of '+str(total)+' indexed sections; not the whole source'
         return {'kind':kind,'id':record_id,'title':title,'topic_id':topic_id,'topic':{'name':topic['name']},'chunks':chunks,
-                'sources':list(dict.fromkeys(chunk['reference'] for chunk in chunks))}
+                'sources':list(dict.fromkeys(chunk['reference'] for chunk in chunks)),'profile':profile,'coverage':{'selected':len(chunks),'total':total}}
 
     def recall(self,source,count=5):
         questions=recall_questions(source['chunks'],count=count)
@@ -85,28 +89,60 @@ class PracticeService:
         with self.db.connection() as connection:connection.execute('UPDATE learning_quizzes SET title=? WHERE id=?',(quiz['title'],quiz['id']))
         return quiz
 
-    def viva(self,source,count=5):
+    def concepts(self,source,count=5,focus=None):
+        profile=source.get('profile') or source_profile(source['chunks'])
+        with self.db.connection() as connection:
+            previous=connection.execute('SELECT COUNT(*) FROM learning_quizzes WHERE topic_id=?',(source['topic_id'],)).fetchone()[0]
+        questions=topic_questions(profile,count,focus,seed=f"{source['kind']}:{source['id']}:{previous}")
+        errors=quiz_quality(questions)
+        if errors:raise AmigoServiceError(errors[0])
+        references=list(dict.fromkeys(source['sources']+[question['reference_url'] for question in questions]))
+        quiz=LearningService(self.db).save_quiz(source['topic_id'],questions,references)
+        quiz['title']=source['title']+' · topic concepts';quiz['practice_kind']='reviewed_topic'
+        with self.db.connection() as connection:connection.execute('UPDATE learning_quizzes SET title=? WHERE id=?',(quiz['title'],quiz['id']))
+        return quiz
+
+    def paper(self,source,count=5,focus=None):
+        profile=source.get('profile') or source_profile(source['chunks'])
+        units=profile['questions']
+        if focus:
+            from .source_context import TOPICS
+            pattern=next((pattern for key,_,pattern in TOPICS if key==focus),None)
+            if pattern:units=[unit for unit in units if re.search(pattern,unit['question'],re.I|re.S)]
+        if not units:raise AmigoServiceError('No complete original questions were found for this selection.')
+        items=[{'question':unit['question'],'focus':unit['section'],'support_quote':unit.get('solution') or unit['question'],
+                'source_ref':unit['source_ref'],'support_label':'Worked answer from the source — compare your reasoning.' if unit.get('solution') else 'Original source question. The sheet does not supply a worked answer; self-review using your course notes.'}
+               for unit in units[:max(1,min(int(count),50))]]
+        return {'title':source['title']+' · original exam questions','source':source,'questions':items,'sources':source['sources'],
+                'practice_mode':'paper','header_hint':'Practise complete questions from your source, including their numerical givens. Write your answer and self-review; no invented automatic marks.',
+                'reveal_label':'Show original source context'}
+
+    def viva(self,source,count=5,focus=None):
+        profile=source.get('profile') or source_profile(source['chunks'])
+        if profile['kind']=='question_sheet' or (focus and profile['topics']):
+            if profile['topics']:
+                candidates=topic_questions(profile,8,focus,seed=source['id']+'viva')
+                candidates=[q for q in candidates if not q['question'].startswith('Which item')]
+                items=[{'question':q['question']+' Explain your reasoning.','focus':'Topic: '+q['topic_title'],
+                        'support_quote':q['options'][q['answer_index']]+'\n'+q['explanation'].split('\n\n')[0],
+                        'source_ref':q['reference_url']+'\nMatched source: '+q['source_question'][:330],
+                        'support_label':'Background answer points, not a quoted solution from the question sheet.'} for q in candidates[:max(1,min(int(count),8))]]
+                if items:return {'title':source['title']+' · topic viva','source':source,'questions':items,'sources':source['sources'],
+                                 'header_hint':'Explain a concept covered by your question sheet, then compare with reviewed OS background points. Your self-review is saved without an automatic score.'}
+            return self.paper(source,count,focus)
+
         count=max(1,min(int(count),8));items=[];seen=set()
-        for chunk in source['chunks']:
-            for sentence in re.split(r'(?<=[.!?])\s+|\n+',chunk['body']):
-                sentence=sentence.strip().strip('#*- ')
-                if not 5<=len(sentence.split())<=65 or sentence.casefold() in seen:continue
-                seen.add(sentence.casefold())
-                task=bool(re.match(r'^(?:\d+[.)]\s*)?(?:write|implement|create|design|simulate|develop|explain|describe|how|what|why)\b',sentence,re.I))
-                focus=sentence
-                prompt=('Talk through your approach to this task. What steps would you take, and why?' if task else
-                        'Explain this idea in your own words. How does it connect to what you have studied?')
-                if not task:
-                    relation=re.match(r'(.{4,100}?)\s+(is|are|describes|measures|means|has|have|consists of)\s+(.+)',sentence,re.I)
-                    if relation:
-                        subject=relation.group(1)
-                        focus=''
-                        prompt=f'How would you explain {subject[0].lower()+subject[1:]} in your own words?'
-                elif sentence.endswith('?'):
-                    prompt=re.sub(r'^\d+[.)]\s*','',sentence)
-                    focus='Answer this question from your notes, then compare with the source reminder.'
-                items.append({'question':prompt,'focus':focus,'support_quote':sentence,'source_ref':chunk['reference'],
-                              'support_label':'Source task reminder — this is not a worked answer.' if task else 'Compare your explanation with this source passage.'})
+        for source_index,sentence in statement_candidates(source['chunks']):
+            if sentence.casefold() in seen:continue
+            seen.add(sentence.casefold());chunk=source['chunks'][source_index-1]
+            prompt='Explain this idea in your own words. How does it connect to what you have studied?'
+            focus_text=sentence
+            relation=re.match(r'(.{4,100}?)\s+(is|are|describes|measures|means|has|have|consists of)\s+(.+)',sentence,re.I)
+            if relation:
+                subject=relation.group(1);focus_text=''
+                prompt=f'How would you explain {subject[0].lower()+subject[1:]} in your own words?'
+            items.append({'question':prompt,'focus':focus_text,'support_quote':sentence,'source_ref':chunk['reference'],
+                          'support_label':'Compare your explanation with this source passage.'})
         if not items:raise AmigoServiceError('Add a few clear sentences to your notes before starting viva practice.')
         if len(items)>count:items=[items[round(i*(len(items)-1)/max(1,count-1))] for i in range(count)]
         return {'title':source['title']+' · viva practice','source':source,'questions':items,'sources':source['sources']}
@@ -120,7 +156,8 @@ class PracticeService:
             clean.append({'answer':str(response.get('answer') or '')[:6000],'rating':response['rating']})
         attempt_id=str(uuid.uuid4());timestamp=_now()
         confident=sum(r['rating']=='can_explain' for r in clean);practice=sum(r['rating']=='needs_practice' for r in clean)
-        summary=f"Viva self-review: {confident} can explain, {practice} need practice, {len(clean)-confident-practice} skipped. Self-assessed; no automatic mark."
+        label="Exam practice" if session.get("practice_mode")=="paper" else "Viva"
+        summary=f"{label} self-review: {confident} can explain, {practice} need practice, {len(clean)-confident-practice} skipped. Self-assessed; no automatic mark."
         with self.db.connection() as connection:
             connection.execute('''INSERT INTO viva_practice_attempts(id,topic_id,source_kind,source_id,title,questions_json,responses_json,created_at)
                 VALUES(?,?,?,?,?,?,?,?)''',(attempt_id,source['topic_id'],source['kind'],source['id'],session['title'],json.dumps(questions),json.dumps(clean),timestamp))
@@ -145,4 +182,6 @@ class PracticeService:
                         choice=question['options'][answer] if isinstance(answer,int) and 0<=answer<len(question['options']) else '(No answer)'
                         lines += [f"\n{i}. {question['question']}",'Your answer: '+choice,'Answer key: '+question['options'][question['answer_index']],question['explanation']]
                         if not question.get('practice_kind'):lines.append('Older AI answer key: not source-validated. Review against your notes.')
+                        elif question.get('practice_kind') in {'source_facts','source_recall'} and not question.get('generator_version'):
+                            lines.append('Earlier extraction-based practice: contextual question quality was not checked. Retained as historical evidence.')
         return '\n'.join(lines)

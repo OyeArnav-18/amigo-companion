@@ -11,7 +11,8 @@ from .assessment_ui import QuizTakeDialog,VivaPracticeDialog,PRACTICE_STYLE,labe
 from .config import OLLAMA_BASE_URL,OLLAMA_MODEL,OLLAMA_NUM_CTX
 from .domain import AmigoServiceError
 from .features import LearningService
-from .learning_path_assessment import QUESTION_SCHEMA,validate_questions,fact_questions
+from .learning_path_assessment import QUESTION_SCHEMA,validate_questions,fact_questions,recall_questions
+from .source_context import source_profile,quiz_quality
 from .practice import PracticeService
 
 
@@ -39,10 +40,12 @@ class PracticeGenerationWorker(QThread):
             threading.Thread(target=close,daemon=True).start()
     def run(self):
         try:
+            if (self.source.get('profile') or source_profile(self.source['chunks']))['kind']=='question_sheet':
+                raise AmigoServiceError('This source supplies questions, not worked answers. Use topic concepts or original exam practice.')
             chunks=self.source['chunks'][:4]
             excerpts='\n\n'.join(f"[S{i}] {chunk['reference']}\n{chunk['body'][:1000]}" for i,chunk in enumerate(chunks,1))
             instruction=('Create exactly three distinct factual multiple-choice questions using only explicit source facts. '
-                'Each question needs four different short choices. answer_text must match exactly one choice and be an exact phrase in support_quote. '
+                'Test a meaningful definition, distinction or application. Avoid vague fragments and keyword trivia. Each question needs four plausible, same-subject choices. Never fill choices with not-stated or none-of-the-above text. answer_text must match exactly one choice and be an exact phrase in support_quote. '
                 'support_quote must be copied exactly from its source. source_index is 1-based. Do not supply an explanation; the app shows the supporting quote. '
                 'Do not guess an answer key or solve lab tasks that lack worked answers. Do not introduce new facts or numerical scenarios. Return only JSON.')
             schema=copy.deepcopy(QUESTION_SCHEMA)
@@ -72,6 +75,8 @@ class PracticeGenerationWorker(QThread):
                 if isinstance(question,dict):
                     question['explanation']=str(question.get('answer_text') or '')+' — '+str(question.get('support_quote') or '')
             questions=validate_questions(parsed,chunks)
+            errors=quiz_quality(questions)
+            if errors:raise AmigoServiceError(errors[0])
             if self.cancel_event.is_set():return
             quiz=LearningService(self.service.db).save_quiz(self.source['topic_id'],questions,[c['reference'] for c in chunks])
             quiz['title']=self.source['title']+' · concept check';quiz['practice_kind']='concept_grounded'
@@ -110,47 +115,75 @@ class GenerationDialog(QDialog):
 
 class PracticeSetupDialog(QDialog):
     def __init__(self,service,topic_id=None,selected=None,mode='facts',parent=None):
-        super().__init__(parent);self.service=service;self.setWindowTitle('Practise from your notes');self.setStyleSheet(PRACTICE_STYLE);self.resize(560,350)
-        layout=QVBoxLayout(self);layout.addWidget(label('A small practice session','practiceTitle'))
-        layout.addWidget(label('Choose the notes to use. Generated notes and imported PDFs can both be practice sources.','practiceMuted'))
-        form=QFormLayout();self.source_combo=QComboBox();self.source_combo.setMinimumContentsLength(25)
+        super().__init__(parent);self.service=service;self.topic_id=topic_id;self.requested_mode=mode
+        self.setWindowTitle('Practise from your notes');self.setStyleSheet(PRACTICE_STYLE);self.resize(600,480)
+        layout=QVBoxLayout(self);layout.addWidget(label('Practice that follows your source','practiceTitle'))
+        layout.addWidget(label('Choose the document and focus. Question sheets keep their complete prompts; explanations can support source-based quizzes.','practiceMuted'))
+        form=QFormLayout();self.source_combo=QComboBox();self.source_combo.setMinimumContentsLength(24)
         self.source_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         if topic_id:
             with service.db.connection() as connection:row=connection.execute('SELECT name FROM topics WHERE id=?',(topic_id,)).fetchone()
             if row:self.source_combo.addItem('All sources for '+row['name'],('topic',topic_id))
-        choices=service.choices(topic_id)
-        for item in choices:self.source_combo.addItem(item['label'],(item['kind'],item['id']))
+        for item in service.choices(topic_id):self.source_combo.addItem(item['label'],(item['kind'],item['id']))
         if selected:
             for index in range(self.source_combo.count()):
-                if self.source_combo.itemData(index)==selected:
-                    self.source_combo.setCurrentIndex(index)
-                    break
-        self.task_source_hint=False
-        if mode=='facts' and self.source_combo.currentData():
-            try:
-                source_kind,source_id=self.source_combo.currentData()
-                fact_questions(service.source(source_kind,source_id,topic_id)['chunks'],count=1)
-            except (AmigoServiceError,OSError):
-                mode='recall';self.task_source_hint=True
-        if self.task_source_hint:
-            layout.addWidget(label('These excerpts have no clear worked facts for MCQs. Source recall and viva let you practise without invented answer keys.','practiceMuted'))
-        self.mode_combo=QComboBox();self.mode_combo.addItem('Multiple-choice quiz · instant note facts','facts');self.mode_combo.addItem('Quick source recall · instant','recall');self.mode_combo.addItem('Viva · explain in your own words','viva');self.mode_combo.addItem('AI concept quiz · experimental, slower','concept')
-        self.mode_combo.setCurrentIndex(max(0,self.mode_combo.findData(mode)))
-        self.count_combo=QComboBox()
-        for count in (3,5,8):self.count_combo.addItem(str(count)+' questions',count)
+                if self.source_combo.itemData(index)==selected:self.source_combo.setCurrentIndex(index);break
+        self.source_summary=label('','practiceMuted');layout.addWidget(self.source_summary)
+        self.mode_combo=QComboBox();self.focus_combo=QComboBox();self.count_combo=QComboBox()
+        for count in (3,5,8):self.count_combo.addItem('Up to '+str(count)+' questions',count)
         self.count_combo.setCurrentIndex(1)
-        self.mode_combo.currentIndexChanged.connect(self._mode_changed)
-        form.addRow('Source',self.source_combo);form.addRow('Practice style',self.mode_combo);form.addRow('Session length',self.count_combo);layout.addLayout(form)
+        form.addRow('Source',self.source_combo);form.addRow('Practice style',self.mode_combo)
+        form.addRow('Focus topic',self.focus_combo);form.addRow('Session length',self.count_combo);layout.addLayout(form)
         self.description=label();layout.addWidget(self.description)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel);self.start_button=buttons.addButton('Start practice',QDialogButtonBox.ButtonRole.AcceptRole)
         self.start_button.clicked.connect(self.accept);buttons.rejected.connect(self.reject);layout.addWidget(buttons)
-        self.start_button.setEnabled(self.source_combo.count()>0);self._mode_changed()
+        self.mode_combo.currentIndexChanged.connect(self._mode_changed);self.source_combo.currentIndexChanged.connect(self._source_changed)
+        self._source_changed()
+
+    def _source_changed(self,*_):
+        previous=self.mode_combo.currentData() or self.requested_mode;self._source_error=''
+        self.mode_combo.blockSignals(True);self.mode_combo.clear();self.focus_combo.clear();self.focus_combo.addItem('All covered topics',None)
+        self.task_source_hint=False
+        try:
+            chosen=self.source_combo.currentData()
+            if not chosen:raise AmigoServiceError('Save or import readable notes first.')
+            source=self.service.source(*chosen,self.topic_id);profile=source['profile'];paper=profile['kind']=='question_sheet'
+            self.task_source_hint=paper
+            for topic in profile['topics']:self.focus_combo.addItem(topic['title'],topic['key'])
+            titles=', '.join(topic['title'] for topic in profile['topics'])
+            self.source_summary.setText(profile['summary']+('\nCovered topics: '+titles if titles else ''))
+            if profile['topics']:self.mode_combo.addItem('Topic concepts · reviewed OS background, instant','topics')
+            if profile['questions']:self.mode_combo.addItem('Original exam questions · written practice','paper')
+            if not paper:
+                try:fact_questions(source['chunks'],1);self.mode_combo.addItem('Source fact quiz · meaningful note statements','facts')
+                except AmigoServiceError:pass
+                try:recall_questions(source['chunks'],1);self.mode_combo.addItem('Sentence recall · explicit memory exercise','recall')
+                except AmigoServiceError:pass
+            self.mode_combo.addItem('Viva · topic-focused, self-review','viva')
+            if not paper:self.mode_combo.addItem('AI source quiz · experimental, slower','concept')
+            available=[self.mode_combo.itemData(i) for i in range(self.mode_combo.count())]
+            if paper and previous in {'facts','recall','concept'}:preferred='topics' if 'topics' in available else 'paper'
+            elif previous in available:preferred=previous
+            else:preferred='paper' if paper else 'topics' if 'topics' in available else 'facts' if 'facts' in available else 'viva'
+            self.mode_combo.setCurrentIndex(max(0,self.mode_combo.findData(preferred)))
+        except (AmigoServiceError,OSError) as exc:
+            self._source_error=str(exc);self.source_summary.setText(str(exc))
+        self.mode_combo.blockSignals(False);self.start_button.setEnabled(bool(self.mode_combo.count()));self._mode_changed()
+
     def _mode_changed(self,*_):
         mode=self.mode_combo.currentData();self.count_combo.setEnabled(mode!='concept')
-        self.description.setText({'facts':'Multiple-choice questions and answer keys derived from facts stated in your notes. Fast, with source passages to review. This is factual practice, not an applied-understanding assessment.',
-            'recall':'Complete exact sentences from your sources. Answers are derived from the text, with immediate feedback. This tests recall.',
-            'viva':'Answer aloud or type a response, reveal the source passage, then self-review. No automatic score or claim of mastery.',
-            'concept':'Your local model generates a concept check. Unsupported answer keys are rejected. Exact quotes help you verify the reasoning.'}[mode])
+        all_index=self.count_combo.findData(50)
+        if mode=='paper' and all_index<0:self.count_combo.addItem('All matched questions (up to 50)',50)
+        elif mode!='paper' and all_index>=0:self.count_combo.removeItem(all_index)
+        self.focus_combo.setEnabled(mode in {'topics','paper','viva'} and self.focus_combo.count()>1)
+        descriptions={
+            'topics':'Questions target concepts named in this source. Answers use the built-in reviewed OS reference pack, with explanations and reference links. They are not invented quotations from your PDF.',
+            'paper':'Practise the actual complete questions from your source, including tables or numerical givens. Type an answer and self-review. The app does not invent a worked answer or an automatic mark.',
+            'facts':'Only clear explanatory statements can be used. Answer choices come from actual facts, with no generic filler options. A short source may support fewer questions.',
+            'recall':'An optional sentence-memory exercise using real alternative phrases from your notes. This is not a concept or application assessment.',
+            'viva':'Answer a topic-focused question aloud or in writing, then reveal answer points or the source context and self-review. Reviewed background points are labelled separately from PDF content.',
+            'concept':'Your local model creates three source-grounded questions. Weak fragments, filler choices and unsupported keys are rejected. This mode needs explanatory notes rather than an unsolved question paper.'}
+        self.description.setText(descriptions.get(mode,self._source_error))
 
 
 def run_practice(database,parent=None,*,knowledge=None,topic_id=None,selected=None,mode='facts'):
@@ -168,9 +201,9 @@ def _run_practice(database,parent=None,*,knowledge=None,topic_id=None,selected=N
     if setup.exec()!=QDialog.DialogCode.Accepted:return None
     try:
         kind,record_id=setup.source_combo.currentData();source=service.source(kind,record_id,topic_id)
-        mode=setup.mode_combo.currentData();count=setup.count_combo.currentData()
-        if mode=='viva':
-            session=service.viva(source,count);dialog=VivaPracticeDialog(session,parent)
+        mode=setup.mode_combo.currentData();count=setup.count_combo.currentData();focus=setup.focus_combo.currentData() if setup.focus_combo.isEnabled() else None
+        if mode in {'viva','paper'}:
+            session=service.paper(source,count,focus) if mode=='paper' else service.viva(source,count,focus);dialog=VivaPracticeDialog(session,parent)
             if dialog.exec()!=QDialog.DialogCode.Accepted:return None
             result=service.save_viva(session,dialog.responses())
             QMessageBox.information(parent,'Viva practice saved',result['summary']);return source['topic_id']
@@ -180,6 +213,7 @@ def _run_practice(database,parent=None,*,knowledge=None,topic_id=None,selected=N
                 if generation.error:QMessageBox.information(parent,'Try another practice style',generation.error)
                 return None
             quiz=generation.quiz
+        elif mode=='topics':quiz=service.concepts(source,count,focus)
         elif mode=='facts':quiz=service.facts(source,count)
         else:quiz=service.recall(source,count)
         dialog=QuizTakeDialog(quiz,parent)
@@ -194,7 +228,7 @@ def evidence_title(row):
     try:date=datetime.fromisoformat(row['created_at']).astimezone().strftime('%d %b · %H:%M')
     except (ValueError,TypeError):date=str(row['created_at'])[:16]
     score=f" · {round(row['score']*100)}%" if row.get('score') is not None else ''
-    kind='Viva self-review' if row['summary'].startswith('Viva self-review:') else row['evidence_type'].replace('_',' ').title()
+    kind='Exam self-review' if row['summary'].startswith('Exam practice self-review:') else 'Viva self-review' if row['summary'].startswith('Viva self-review:') else row['evidence_type'].replace('_',' ').title()
     return f"{date} · {kind}{score}\n{row['summary'][:110]}"
 
 

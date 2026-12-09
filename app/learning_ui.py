@@ -190,7 +190,7 @@ class LearningPanel(QWidget):
         self.quiz_button.setObjectName("primaryAction")
         self.quiz_button.clicked.connect(self._generate_quiz)
         practice_layout.addWidget(self.quiz_button)
-        quiz_hint = QLabel("Instant multiple-choice questions from note facts, source recall, or an experimental AI concept check.")
+        quiz_hint = QLabel("Topic-focused concepts, full exam questions, or source-grounded practice from explanatory notes.")
         quiz_hint.setWordWrap(True)
         practice_layout.addWidget(quiz_hint)
         self.viva_button = QPushButton("Viva practice →")

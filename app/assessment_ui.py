@@ -61,7 +61,7 @@ class QuizTakeDialog(QDialog):
         layout.addWidget(label(quiz['title'],'practiceTitle'))
         kind=quiz.get('practice_kind') or (quiz['questions'][0].get('practice_kind') if quiz['questions'] else '')
         layout.addWidget(label('Source recall · practise the wording in your notes. This does not measure understanding.' if kind=='source_recall' else
-                               ('Source quiz · questions and answer keys come from stated note facts. Each question is worth one point.' if kind=='source_facts' else 'AI concept check · review the supporting quote and reasoning. Each question is worth one point.' if kind=='concept_grounded' else 'Choose one answer, check it, then continue. Each question is worth one point.'),'practiceMuted'))
+                               ('Topic-matched OS concepts · answer explanations use reviewed background references, not invented PDF quotes.' if kind=='reviewed_topic' else 'Source quiz · questions and answer keys come from stated note facts. Each question is worth one point.' if kind=='source_facts' else 'AI concept check · review the supporting quote and reasoning. Each question is worth one point.' if kind=='concept_grounded' else 'Choose one answer, check it, then continue. Each question is worth one point.'),'practiceMuted'))
         self.progress_label=label();layout.addWidget(self.progress_label)
         self.progress=QProgressBar();self.progress.setObjectName('practiceProgress');self.progress.setTextVisible(False)
         self.progress.setRange(0,len(quiz['questions']));layout.addWidget(self.progress)
@@ -166,13 +166,13 @@ class VivaPracticeDialog(QDialog):
         screen=self.screen().availableGeometry();self.resize(min(760,screen.width()-48),min(710,screen.height()-48))
         layout=QVBoxLayout(self);layout.setContentsMargins(22,18,22,18)
         layout.addWidget(label(session['title'],'practiceTitle'))
-        layout.addWidget(label('Answer aloud or jot down your explanation. Compare with your notes, then choose your own review. No automatic marks.','practiceMuted'))
+        layout.addWidget(label(session.get('header_hint') or 'Answer aloud or jot down your explanation. Compare with your notes, then choose your own review. No automatic marks.','practiceMuted'))
         self.progress_label=label();layout.addWidget(self.progress_label)
         self.progress=QProgressBar();self.progress.setObjectName('practiceProgress');self.progress.setTextVisible(False);self.progress.setRange(0,len(session['questions']));layout.addWidget(self.progress)
         body=QWidget();body_layout=QVBoxLayout(body);body_layout.setContentsMargins(0,0,0,0)
         self.question_label=label('','questionText');self.focus_label=label();body_layout.addWidget(self.question_label);body_layout.addWidget(self.focus_label)
         self.response_edit=QPlainTextEdit();self.response_edit.setPlaceholderText('Your explanation (optional if you answer aloud)…');self.response_edit.setMinimumHeight(110);body_layout.addWidget(self.response_edit)
-        self.reveal_button=QPushButton('Compare with my notes');self.reveal_button.clicked.connect(self._reveal);body_layout.addWidget(self.reveal_button)
+        self.reveal_button=QPushButton(session.get('reveal_label') or 'Compare with my notes');self.reveal_button.clicked.connect(self._reveal);body_layout.addWidget(self.reveal_button)
         self.source_label=label('','practiceFeedback');body_layout.addWidget(self.source_label)
         ratings=QHBoxLayout();self.rating_group=QButtonGroup(self);self.rating_buttons={}
         for key,title in [('can_explain','I can explain this'),('needs_practice','I need practice')]:
@@ -189,7 +189,7 @@ class VivaPracticeDialog(QDialog):
     def _store(self):self._responses[self.current]['answer']=self.response_edit.toPlainText()[:6000]
     def _render(self):
         item=self.session['questions'][self.current];response=self._responses[self.current]
-        self.progress_label.setText(f'Viva question {self.current+1} of {len(self._responses)}')
+        self.progress_label.setText(f"{'Exam question' if self.session.get('practice_mode')=='paper' else 'Viva question'} {self.current+1} of {len(self._responses)}")
         self.progress.setValue(sum(bool(r['rating']) for r in self._responses))
         self.question_label.setText(item['question']);self.focus_label.setText(item['focus']);self.focus_label.setVisible(bool(item['focus']));self.response_edit.setPlainText(response['answer'])
         self.source_label.setText(item['support_label']+'\n'+item['support_quote']+'\n\n'+item['source_ref'])

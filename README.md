@@ -2,6 +2,10 @@
 
 This version builds on **Nidhi-p28/amigo**, commit `f214870`, preserving its goals, projects/study hubs, learning, knowledge indexing, calendar, profile, chat history and guarded file-management tools.
 
+## Context-aware exam practice
+
+Practice now identifies question sheets before generating a quiz. An OS exam sheet can use **Topic concepts** with a selectable focus and sourced background answer keys, or **Original exam questions** for complete written prompts. Numerical givens are preserved. Generic “not stated” filler choices and clause fragments are rejected. Other subjects can use original-question/viva practice; explanatory notes support source-based quizzes. See [CONTEXTUAL_QUIZ_FIX.md](CONTEXTUAL_QUIZ_FIX.md).
+
 ## Interactive quizzes, viva and evidence
 
 Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Instant MCQs derive questions and keys from stated note facts; source recall and viva are also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. The experimental AI concept option rejects unsupported answer keys.
