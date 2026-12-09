@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from .agent import HISTORY_LIMIT, AgentCancelled, DesktopAgent, AgentError
 from .cloud import looks_like_web_request
 from .config import APP_DATA_DIR, OLLAMA_MODEL, PROJECT_ROOT, STAGE, WAKE_WORD_ENABLED, WORKSPACE_DIR
+from .domain import AmigoServiceError
 from .services import ActivityService
 from .storage import ConversationStore, SqliteDatabase
 from .theme import APP_STYLE
@@ -179,6 +180,8 @@ class HealthWorker(QThread):
         self.agent = agent
 
     def run(self) -> None:
+        from .local_runtime import ensure_ollama_running
+        ensure_ollama_running()
         self.checked.emit(self.agent.health_check())
 
 
@@ -277,23 +280,10 @@ class MainWindow(QMainWindow):
             Qt.WindowType.Window
             | Qt.WindowType.WindowMinimizeButtonHint
             | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
         )
-        screen = QApplication.primaryScreen()
-        if screen is not None:
-            available = screen.availableGeometry()
-            minimum_width = max(640, min(1000, available.width() - 16))
-            minimum_height = max(420, min(680, available.height() - 16))
-            self.setMinimumSize(minimum_width, minimum_height)
-            initial_width = min(1680, max(minimum_width, int(available.width() * 0.94)))
-            initial_height = min(900, max(minimum_height, int(available.height() * 0.94)))
-            self.resize(initial_width, initial_height)
-            self.move(
-                available.x() + max(0, (available.width() - initial_width) // 2),
-                available.y() + max(0, (available.height() - initial_height) // 2),
-            )
-        else:
-            self.setMinimumSize(1000, 680)
-            self.resize(1260, 720)
+        self._expanded = False
+        self.setMinimumSize(340, 300)
         self.setStyleSheet(APP_STYLE)
 
         self.store = ConversationStore(database.path) if database is not None else ConversationStore()
@@ -336,7 +326,7 @@ class MainWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("popupFrame")
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(22, 16, 22, 18)
+        outer.setContentsMargins(12, 10, 12, 12)
         outer.setSpacing(12)
 
         header = QFrame()
@@ -355,6 +345,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("brandName")
         tagline = QLabel("A QUIET DESKTOP COMPANION")
         tagline.setObjectName("brandTag")
+        self.tagline = tagline
         identity_text = QVBoxLayout()
         identity_text.setSpacing(0)
         identity_text.addWidget(title)
@@ -419,8 +410,25 @@ class MainWindow(QMainWindow):
         for button in (self.today_button, self.goals_button, self.projects_button,
                        self.learning_button, self.knowledge_button, self.calendar_button):
             navigation_layout.addWidget(button)
-        header_layout.addWidget(navigation, 1)
-        header_layout.addSpacing(8)
+        self.navigation = navigation
+        header_layout.addStretch(1)
+        self.expand_button = QPushButton("Expand ↗")
+        self.expand_button.setObjectName("utilityButton")
+        self.expand_button.setToolTip("Open your full workspace · or type 'expand Amigo'")
+        self.expand_button.clicked.connect(lambda: self.set_expanded(not self._expanded))
+        header_layout.addWidget(self.expand_button)
+        self.more_button = QPushButton("•••")
+        self.more_button.setObjectName("utilityButton")
+        self.more_button.setToolTip("Chat, profile, help and local AI settings")
+        self.more_button.setAccessibleName("More options")
+        more_menu = QMenu(self.more_button)
+        for label, callback in (("New chat", self.new_conversation), ("Chat history", self.open_history),
+                                ("Search", self.open_search), ("Profile", self.open_profile),
+                                ("Help", self.open_help), ("Learning path", self.open_learning_path), ("Scan Downloads / cleanup", self.start_cleanup), ("Pause/resume wake listening", self.toggle_wake_word),
+                                ("Local AI connection…", self.open_connection)):
+            more_menu.addAction(label, callback)
+        self.more_button.setMenu(more_menu)
+        header_layout.addWidget(self.more_button)
         header_layout.addWidget(self.new_button)
         header_layout.addWidget(self.history_button)
         header_layout.addWidget(self.search_button)
@@ -432,6 +440,7 @@ class MainWindow(QMainWindow):
         self.hide_button.clicked.connect(self.close)
         header_layout.addWidget(self.hide_button)
         outer.addWidget(header)
+        outer.addWidget(navigation)
 
         separator = QFrame()
         separator.setObjectName("separator")
@@ -441,6 +450,7 @@ class MainWindow(QMainWindow):
         status_row = QHBoxLayout()
         self.status_label = QLabel("Starting local assistant…")
         self.status_label.setObjectName("status")
+        self.status_label.setWordWrap(True)
         self.stage_label = QLabel("LOCAL" if STAGE == 1 else ("DESKTOP" if STAGE == 2 else "LOCAL + WEB"))
         self.stage_label.setObjectName("stageTag")
         status_row.addWidget(self.status_label, 1)
@@ -462,6 +472,7 @@ class MainWindow(QMainWindow):
         from .today_ui import TodayPanel
 
         workspace_frame = QFrame()
+        self.workspace_frame = workspace_frame
         workspace_frame.setObjectName("workspaceColumn")
         workspace_frame.setMinimumWidth(470)
         workspace_layout = QVBoxLayout(workspace_frame)
@@ -470,11 +481,13 @@ class MainWindow(QMainWindow):
         self.workspace_stack = QStackedWidget()
         self.today_panel = TodayPanel(self.store.database, workspace_frame)
         self.goals_panel = GoalManagerPanel(self.store.database, workspace_frame)
+        self.goals_panel.learningPathRequested.connect(self.open_learning_path)
         self.projects_panel = ProjectsPanel(self.store.database, workspace_frame)
         self.learning_panel = LearningPanel(self.store.database, workspace_frame)
         self.knowledge_panel = KnowledgeLibraryPanel(self.store.database, workspace_frame)
         self.calendar_panel = CalendarPanel(self.store.database, workspace_frame)
         self.knowledge_panel.askRequested.connect(self.ask_knowledge)
+        self.knowledge_panel.documentAskRequested.connect(self._ask_document_notes)
         self.today_panel.goalRequested.connect(self._open_goal_from_today)
         self.today_panel.projectRequested.connect(self._open_project_from_today)
         self.today_panel.calendarRequested.connect(self.open_calendar)
@@ -489,15 +502,20 @@ class MainWindow(QMainWindow):
         self.workspace_stack.addWidget(self.knowledge_panel)
         self.workspace_stack.addWidget(self.calendar_panel)
         workspace_layout.addWidget(self.workspace_stack, 1)
+        from .glance_ui import GlancePanel
+        self.glance_panel = GlancePanel(self.store.database)
+        self.glance_panel.pageRequested.connect(self._open_glance_page)
+        main_layout.addWidget(self.glance_panel)
         main_layout.addWidget(workspace_frame, 6)
 
         chat_frame = QFrame()
         chat_frame.setObjectName("chatColumn")
-        chat_frame.setMinimumWidth(430)
+        chat_frame.setMinimumWidth(0)
         chat_layout = QVBoxLayout(chat_frame)
         chat_layout.setContentsMargins(8, 6, 8, 8)
         chat_layout.setSpacing(6)
         chat_header = QFrame()
+        self.chat_header = chat_header
         chat_header.setObjectName("chatHeader")
         chat_header_layout = QHBoxLayout(chat_header)
         chat_header_layout.setContentsMargins(10, 5, 10, 10)
@@ -514,6 +532,22 @@ class MainWindow(QMainWindow):
         local_badge.setObjectName("stageTag")
         chat_header_layout.addWidget(local_badge)
         chat_layout.addWidget(chat_header)
+        self.document_context_row = QWidget()
+        document_context_layout = QHBoxLayout(self.document_context_row)
+        document_context_layout.setContentsMargins(6, 4, 6, 4)
+        self.document_context_label = QLabel()
+        self.document_context_label.setWordWrap(True)
+        self.document_context_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.clear_document_context_button = QPushButton('Clear')
+        self.clear_document_context_button.setToolTip('Stop using these PDF notes and return to general chat')
+        self.clear_document_context_button.clicked.connect(self._clear_document_notes)
+        document_context_layout.addWidget(self.document_context_label, 1)
+        self.document_practice_button = QPushButton('Quiz / viva')
+        self.document_practice_button.clicked.connect(self._practise_document_context)
+        document_context_layout.addWidget(self.document_practice_button)
+        document_context_layout.addWidget(self.clear_document_context_button)
+        chat_layout.addWidget(self.document_context_row)
+        self.document_context_row.hide()
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -534,7 +568,7 @@ class MainWindow(QMainWindow):
         self.input_box = QPlainTextEdit()
         self.input_box.setObjectName("composer")
         self.input_box.setPlaceholderText("Ask Amigo something…")
-        self.input_box.setFixedHeight(88)
+        self.input_box.setFixedHeight(60)
         self.input_box.setTabChangesFocus(True)
         composer_layout.addWidget(self.input_box)
 
@@ -549,6 +583,15 @@ class MainWindow(QMainWindow):
             lambda pos: self._show_microphone_menu(self.mic_button.mapToGlobal(pos))
         )
         action_row.addWidget(self.mic_button)
+        self.connection_button = QPushButton("AI: checking…")
+        self.connection_button.setObjectName("utilityButton")
+        self.connection_button.clicked.connect(self.open_connection)
+        action_row.addWidget(self.connection_button)
+        self.cleanup_button = QPushButton("Review cleanup")
+        self.cleanup_button.setObjectName("utilityButton")
+        self.cleanup_button.setVisible(False)
+        self.cleanup_button.clicked.connect(self.open_cleanup_review)
+        chat_layout.addWidget(self.cleanup_button)
         action_row.addStretch(1)
         self.send_button = QPushButton("Send  ↗")
         self.send_button.setObjectName("sendButton")
@@ -570,6 +613,11 @@ class MainWindow(QMainWindow):
         self._show_empty_state()
         self._setup_tray()
         self.open_today()
+        self.set_expanded(False)
+        self.glance_timer = QTimer(self)
+        self.glance_timer.setInterval(30000)
+        self.glance_timer.timeout.connect(lambda: self.glance_panel.refresh() if self.isVisible() else None)
+        self.glance_timer.start()
         QTimer.singleShot(0, self._check_status)
 
     def _show_empty_state(self) -> None:
@@ -577,31 +625,34 @@ class MainWindow(QMainWindow):
             return
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(8, 28, 8, 14)
+        layout.setContentsMargins(4, 8, 4, 8)
         layout.setSpacing(12)
         layout.addStretch(1)
-        title = QLabel("What would you like\nto get done?")
+        title = QLabel("A little room to think.")
         title.setObjectName("emptyTitle")
         title.setWordWrap(True)
-        subtitle = QLabel("A little help for the things on your mind.")
+        subtitle = QLabel("Ask, find a file, or pick up where you left off.")
         subtitle.setObjectName("emptySub")
         subtitle.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(subtitle)
 
-        suggestions = QVBoxLayout()
+        self.empty_extras = QWidget()
+        suggestions = QVBoxLayout(self.empty_extras)
+        suggestions.setContentsMargins(0, 0, 0, 0)
         suggestions.setSpacing(7)
-        for suggestion in ("Open Notepad", "Create a folder named ideas", "Find the latest AI news"):
+        for suggestion in ("Show my goals", "Find my notes"):
             button = QPushButton(suggestion)
             button.setObjectName("suggestion")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, value=suggestion: self._put_suggestion(value))
             suggestions.addWidget(button)
         layout.addSpacing(5)
-        layout.addLayout(suggestions)
+        layout.addWidget(self.empty_extras)
         privacy = QLabel("LOCAL BY DEFAULT  ·  WEB ONLY WHEN YOU ASK")
         privacy.setObjectName("privacyNote")
-        layout.addWidget(privacy)
+        suggestions.addWidget(privacy)
+        self.empty_extras.setVisible(self._expanded)
         layout.addStretch(2)
         self.chat_layout.insertWidget(max(0, self.chat_layout.count() - 1), panel)
         self._empty_state = panel
@@ -724,18 +775,23 @@ class MainWindow(QMainWindow):
             self.show_and_focus()
 
     def _check_status(self) -> None:
+        if self.health_worker is not None and self.health_worker.isRunning():
+            return
         self.health_worker = HealthWorker(self.agent)
         self.health_worker.checked.connect(self._set_health_status)
         self.health_worker.start()
 
     def _set_health_status(self, status: str) -> None:
+        connected = status.startswith("Ollama connected")
+        self.connection_button.setText("AI: connected" if connected else "AI: setup")
+        self.connection_button.setToolTip(status + "\nClick to check your local AI connection.")
         if self.worker is not None and self.worker.isRunning():
             return
         if self._wake_worker is not None and self._wake_worker.isRunning():
             self.status_label.setText("Waiting for ‘Amigo’")
         else:
             self.status_label.setText(status.replace("Ollama connected · ", "Ready · "))
-        self.status_label.setToolTip(f"Workspace: {WORKSPACE_DIR}")
+        self.status_label.setToolTip(f"{status}\nWorkspace: {WORKSPACE_DIR}")
 
     def _add_message(self, role: str, content: str) -> MessageRow:
         self._clear_empty_state()
@@ -754,7 +810,13 @@ class MainWindow(QMainWindow):
             return
         if self.voice_worker is not None and self.voice_worker.isRunning():
             self.voice_worker.stop_recording()
+        self.agent.reset_conversation()
+        self.cleanup_button.hide()
+        self._voice_send_timer.stop()
+        self._voice_send_pending = False
+        self._wake_detected_pending = False
         self.store.start_conversation()
+        self._sync_document_context()
         self._clear_chat_view()
         self._show_empty_state()
         self.status_label.setText("New chat · ready")
@@ -775,6 +837,13 @@ class MainWindow(QMainWindow):
             return
         conversation_id = dialog.selected_conversation_id
         if self.store.load_conversation(conversation_id):
+            self.agent.reset_conversation()
+            from .document_notes import DocumentNotesService
+            document_id = DocumentNotesService(self.store.database).chat_context(conversation_id)
+            try: self.agent.set_document_context(document_id)
+            except AmigoServiceError: self.agent.set_document_context(None)
+            self._sync_document_context()
+            self.cleanup_button.hide()
             self._clear_chat_view()
             history = self.store.recent_messages(100, conversation_id=conversation_id)
             if not history:
@@ -916,7 +985,58 @@ class MainWindow(QMainWindow):
         if project_id:
             self.projects_panel.select_project(project_id)
 
+    def _sync_document_context(self):
+        from .document_notes import DocumentNotesService
+        documents = DocumentNotesService(self.store.database)
+        document_id = self.agent.document_context_id
+        documents.set_chat_context(self.store.current_conversation_id, document_id)
+        self.document_context_row.setVisible(bool(document_id))
+        if document_id:
+            document = documents.get(document_id)
+            self.document_context_label.setText(f"Using PDF notes: {document['title']} · {document['collection_label']}")
+
+    def _practise_document_context(self, checked=False, *, mode="recall"):
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText('Finish or stop this reply before starting practice.')
+            return
+        if not self.agent.document_context_id:return
+        from .document_notes import DocumentNotesService
+        from .practice_ui import run_practice
+        document = DocumentNotesService(self.store.database).get(self.agent.document_context_id)
+        self._stop_wake_listener()
+        try:
+            run_practice(self.store.database,self,knowledge=self.agent.knowledge_service,
+                         topic_id=document['topic_id'],selected=('material',document['material_id']),mode=mode)
+        finally:
+            QTimer.singleShot(200,self._start_wake_listener)
+
+    def _clear_document_notes(self):
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText('Finish or stop this reply before changing its notes context.')
+            return
+        self.agent.set_document_context(None)
+        self._sync_document_context()
+        self.status_label.setText('PDF context cleared · general chat')
+
+    def _ask_document_notes(self, document_id, prompt):
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText('Finish or stop this reply before choosing another PDF.')
+            return
+        try: self.agent.set_document_context(document_id)
+        except AmigoServiceError as exc:
+            QMessageBox.warning(self, 'PDF notes unavailable', str(exc)); return
+        self._sync_document_context()
+        self.open_knowledge()
+        self.status_label.setText('PDF notes ready · ask a question or clear the context to return to general chat')
+        if prompt:
+            self.input_box.setPlainText(prompt)
+            self.send_message()
+        else: self.input_box.setFocus()
+
     def ask_knowledge(self, prompt: str) -> None:
+        if self.worker is not None and self.worker.isRunning(): return
+        self.agent.set_document_context(None)
+        self._sync_document_context()
         self.open_knowledge()
         self.input_box.setPlainText(prompt)
         self.send_message()
@@ -941,6 +1061,53 @@ class MainWindow(QMainWindow):
             self._stop_wake_listener()
             return
 
+        practice_request = re.match(r"^(?:(?:amigo|please)[, ]+)?(?:(?:can|could) you )?(?:help me|generate|start|create|make|practi[sc]e|quiz me|test me)\b", prompt, re.I)
+        if self.agent.document_context_id and practice_request and (re.search(r"\b(?:quiz|viva)\b", prompt, re.I) or re.match(r"(?:quiz|test) me\b",prompt,re.I)):
+            mode = "viva" if re.search(r"\bviva\b",prompt,re.I) else "recall"
+            self.store.add_message("user",prompt)
+            self._add_message("user",prompt)
+            self.input_box.clear()
+            self._voice_response_pending = False
+            answer = "Opening interactive viva practice from your selected PDF notes." if mode == "viva" else "Opening quiz practice from your selected PDF notes."
+            self.store.add_message("assistant",answer)
+            self._add_message("assistant",answer)
+            self._practise_document_context(mode=mode)
+            return
+
+        if re.fullmatch(r"(?:open|show|continue)(?: my| the)? learning path[.!?]*", prompt, re.I):
+            self.store.add_message("user", prompt)
+            self._add_message("user", prompt)
+            self.input_box.clear()
+            self._voice_response_pending = False
+            answer = "Opening your learning path."
+            self.store.add_message("assistant", answer)
+            self._add_message("assistant", answer)
+            QTimer.singleShot(0, self.open_learning_path)
+            return
+        from .window_mode import window_command, workspace_command
+        mode = window_command(prompt)
+        page = workspace_command(prompt)
+        if mode is not None or page is not None:
+            self.set_expanded(page is not None or mode == "expanded")
+            if page is not None:
+                getattr(self, "open_" + page)()
+            answer = f"Your {page} view is open." if page else (
+                "Your workspace is open." if mode == "expanded" else "Back in your corner.")
+            self.store.add_message("user", prompt)
+            self.store.add_message("assistant", answer)
+            self._add_message("user", prompt)
+            self._add_message("assistant", answer)
+            self.input_box.clear()
+            spoken = self._voice_response_pending
+            self._voice_response_pending = False
+            self.status_label.setText(answer)
+            if spoken:
+                self._active_response_voice = True
+                self._speak_answer(answer)
+            elif WAKE_WORD_ENABLED:
+                QTimer.singleShot(250, self._start_wake_listener)
+            return
+
         history = self.store.recent_messages(HISTORY_LIMIT)
         self.store.add_message("user", prompt)
         self._add_message("user", prompt)
@@ -949,10 +1116,14 @@ class MainWindow(QMainWindow):
         self.send_button.setText("Stop  ■")
         self.send_button.setEnabled(True)
         self.input_box.setEnabled(False)
+        self.cleanup_button.setEnabled(False)
         self.mic_button.setEnabled(False)
         self.new_button.setEnabled(False)
         self.history_button.setEnabled(False)
-        if STAGE >= 3 and looks_like_web_request(prompt):
+        if re.search(r"\b(scan|cleanup|clean up|duplicates?|notebooks?)\b", prompt.casefold()):
+            status_text = "Checking local files…"
+            thinking_text = "Scanning and checking your folder…"
+        elif STAGE >= 3 and looks_like_web_request(prompt):
             status_text = "Researching the web… this can take longer than local chat."
             thinking_text = "Looking for current information…"
         else:
@@ -1071,6 +1242,14 @@ class MainWindow(QMainWindow):
             self._ephemeral_row = None
 
     def _on_completed(self, answer: str) -> None:
+        self._sync_document_context()
+        plan = self.agent.cleanup_session.plan
+        self.cleanup_button.setVisible(plan is not None)
+        if plan is not None:
+            from .cleanup import human_size
+            self.cleanup_button.setText(f"Review cleanup · {len(plan.candidates)} files · {human_size(sum(item.file.size for item in plan.candidates))}")
+            self.cleanup_button.setToolTip(plan.scope)
+        self.glance_panel.refresh()
         self._remove_ephemeral()
         self.store.add_message("assistant", answer)
         self._add_message("assistant", answer)
@@ -1078,6 +1257,7 @@ class MainWindow(QMainWindow):
             self._speak_answer(answer)
 
     def _on_failed(self, message: str) -> None:
+        self._sync_document_context()
         self._remove_ephemeral()
         readable = message if message.startswith("Error:") else f"I hit a problem: {message}"
         self.store.add_message("assistant", readable)
@@ -1086,6 +1266,7 @@ class MainWindow(QMainWindow):
             self._speak_answer("I couldn't complete that request. Please try again.")
 
     def _on_cancelled(self) -> None:
+        self._sync_document_context()
         self._remove_ephemeral()
         self._active_response_voice = False
         self._voice_response_pending = False
@@ -1094,6 +1275,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText("Stopped · your request was cancelled")
 
     def _worker_finished(self) -> None:
+        self.cleanup_button.setEnabled(True)
         self.send_button.setText("Send  ↗")
         self.send_button.setEnabled(True)
         self.input_box.setEnabled(True)
@@ -1208,6 +1390,9 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(80, self._maybe_begin_wake_capture)
 
     def _show_popup_from_wake(self) -> None:
+        self.glance_panel.refresh()
+        if not self.isVisible():
+            self.set_expanded(False)
         self._position_popup()
         self.show()
         self.raise_()
@@ -1287,25 +1472,136 @@ class MainWindow(QMainWindow):
         self.hide()
         QTimer.singleShot(250, self._start_wake_listener)
         QTimer.singleShot(1000, lambda: self.tray.showMessage(
-            "Amigo is ready", "Say ‘Amigo’ to open the main window. Wake listening uses your microphone locally.",
+            "Amigo is ready", "Say ‘Amigo’ to open the corner companion. Wake listening uses your microphone locally.",
             QSystemTrayIcon.MessageIcon.Information, 3500
         ))
 
     def hide_to_tray(self) -> None:
         self.close()
 
+    def set_expanded(self, expanded: bool) -> None:
+        """Keep one conversation and workspace while changing the window size."""
+        visible = self.isVisible()
+        self._expanded = expanded
+        if not expanded and self.isMaximized():
+            self.showNormal()
+        self.workspace_frame.setVisible(expanded)
+        self.glance_panel.setVisible(not expanded)
+        self.glance_panel.refresh()
+        self.tagline.setVisible(expanded)
+        if self._empty_state is not None:
+            self.empty_extras.setVisible(expanded)
+        self.navigation.setVisible(expanded)
+        self.chat_header.setVisible(expanded)
+        for button in (self.new_button, self.history_button, self.search_button,
+                       self.profile_button, self.help_button):
+            button.setVisible(expanded)
+        self.expand_button.setText("Compact ↙" if expanded else "Expand ↗")
+        self.input_box.setFixedHeight(88 if expanded else 58)
+        self.composer_hint.setVisible(expanded)
+        self.setMinimumSize(1000 if expanded else 540, 640 if expanded else 380)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, not expanded)
+        self._position_popup()
+        if visible:
+            self.show()
+            self.raise_()
+
     def _position_popup(self) -> None:
-        screen = QApplication.primaryScreen()
+        from .window_mode import companion_geometry
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         if screen is None:
             return
         area = screen.availableGeometry()
-        self.resize(
-            max(self.minimumWidth(), min(1460, area.width() - 24)),
-            max(self.minimumHeight(), min(880, area.height() - 32)),
-        )
-        x = area.left() + (area.width() - self.width()) // 2
-        y = area.top() + (area.height() - self.height()) // 2
-        self.move(x, y)
+        if self._expanded:
+            self.setMinimumSize(min(1000, area.width() - 24), min(640, area.height() - 32))
+            width, height = min(1460, area.width() - 24), min(880, area.height() - 32)
+            self.setGeometry(area.x() + (area.width() - width) // 2,
+                             area.y() + (area.height() - height) // 2, width, height)
+        else:
+            x, y, width, height = companion_geometry(area.x(), area.y(), area.width(), area.height())
+            self.setMinimumSize(min(540, width), min(380, height))
+            self.setGeometry(x, y, width, height)
+
+    def _open_glance_page(self, page: str) -> None:
+        if page == "path":
+            self.open_learning_path()
+            return
+        self.set_expanded(True)
+        getattr(self, "open_" + page)()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.isMaximized() and not getattr(self, "_expanded", True):
+            QTimer.singleShot(0, self._expand_maximized)
+
+    def _expand_maximized(self) -> None:
+        if self.isMaximized() and not self._expanded:
+            self.set_expanded(True)
+            self.showMaximized()
+
+    def start_cleanup(self) -> None:
+        self.input_box.setPlainText("Scan Downloads for duplicates")
+        self.send_message()
+
+    def open_cleanup_review(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        plan = self.agent.cleanup_session.plan
+        if plan is None:
+            self.start_cleanup()
+            return
+        from .cleanup_ui import CleanupDialog
+        dialog = CleanupDialog(plan, self)
+        dialog.cleanupCompleted.connect(self._cleanup_completed)
+        dialog.refineRequested.connect(self._refine_cleanup)
+        dialog.exec()
+
+    def _refine_cleanup(self, prompt: str) -> None:
+        self.input_box.setPlainText(prompt)
+        QTimer.singleShot(0, self.send_message)
+
+    def _cleanup_completed(self, message: str) -> None:
+        self.store.add_message("assistant", message)
+        self._add_message("assistant", message)
+        self.agent.cleanup_session.plan = None
+        self.cleanup_button.hide()
+
+    def open_learning_path(self, goal_id=None) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText("Finish or stop the current request before opening your learning path.")
+            return
+        from .learning_path_ui import LearningPathDialog
+        if not goal_id:
+            from .learning_path import LearningPathService
+            paths = LearningPathService(self.store.database).paths()
+            active_paths = [path['id'] for path in paths if path['status']=='active']
+            goal_id = getattr(self.glance_panel, "current_goal_id", None)
+            if active_paths and goal_id not in active_paths:
+                goal_id = active_paths[0]
+        self._stop_wake_listener()
+        dialog = LearningPathDialog(self.store.database, self, goal_id=goal_id)
+        dialog.changed.connect(self._learning_progress_changed)
+        dialog.goalRequested.connect(self._open_path_goal)
+        dialog.exec()
+        self._learning_progress_changed()
+        if WAKE_WORD_ENABLED and not self._wake_paused and not self._wake_word_failed:
+            QTimer.singleShot(250, self._start_wake_listener)
+
+    def _open_path_goal(self, goal_id):
+        self.set_expanded(True)
+        self.open_goals()
+        self.goals_panel.select_goal(goal_id)
+
+    def _learning_progress_changed(self):
+        self.today_panel.refresh()
+        self.goals_panel._refresh_goals(self.goals_panel._selected_goal_id())
+        self.glance_panel.refresh()
+        self.learning_panel.refresh()
+
+    def open_connection(self) -> None:
+        from .connection_ui import ConnectionDialog
+        ConnectionDialog(self).exec()
+        self._check_status()
 
     def _on_voice_status(self, status: str) -> None:
         self.status_label.setText(status)
@@ -1410,6 +1706,9 @@ class MainWindow(QMainWindow):
         return super().eventFilter(watched, event)
 
     def show_and_focus(self) -> None:
+        self.glance_panel.refresh()
+        if not self.isVisible():
+            self.set_expanded(False)
         self._position_popup()
         self.show()
         self.raise_()
@@ -1467,6 +1766,8 @@ class MainWindow(QMainWindow):
         if self.goals_panel.is_busy() or self.knowledge_panel.is_busy():
             QMessageBox.information(self, "Indexing in progress", "Wait for material import or search indexing to finish before quitting.")
             return
+        if not self.knowledge_panel._ensure_note_saved():
+            return
         self._quitting = True
         self._stop_wake_listener()
         if self.voice_worker is not None and self.voice_worker.isRunning():
@@ -1479,6 +1780,15 @@ class MainWindow(QMainWindow):
             if not self._wake_worker.wait(5000):
                 self._quitting = False
                 QMessageBox.information(self, "Wake listener is stopping", "Wait a moment for Amigo to release the microphone, then choose Quit again.")
+                return
+        if self.speech_worker is not None and self.speech_worker.isRunning():
+            self.speech_worker.stop()
+            if not self.speech_worker.wait(3000):
+                self._quitting = False
+                return
+        if self.health_worker is not None and self.health_worker.isRunning():
+            if not self.health_worker.wait(3500):
+                self._quitting = False
                 return
         self.tray.hide()
         QApplication.quit()

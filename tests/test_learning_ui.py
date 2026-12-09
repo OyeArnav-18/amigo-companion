@@ -75,7 +75,8 @@ class LearningPanelActionTests(unittest.TestCase):
             information.assert_called_once()
         for group in dialog._groups:
             group.button(0).click()
-        dialog.submit_button.click()
+            dialog.submit_button.click()  # reveal and lock this answer
+            dialog.submit_button.click()  # advance, or finish on the last card
         self.assertEqual(QDialog.DialogCode.Accepted, dialog.result())
         self.assertEqual([0, 0], dialog.answers())
 
@@ -88,9 +89,10 @@ class LearningPanelActionTests(unittest.TestCase):
 
     def test_quiz_worker_requests_constrained_json_and_saves_the_response(self) -> None:
         questions = [
-            {"question": f"Question {index}?", "options": ["A", "B", "C", "D"],
-             "answer_index": 0, "explanation": "The notes support A."}
-            for index in range(5)
+            {"question": prompt, "options": ["Cells", "Rocks", "Air", "Water"],
+             "answer_text": "Cells", "explanation": "Cells divide.",
+             "source_index": 1, "support_quote": "Cells divide."}
+            for prompt in ("Which things divide?", "What does the source describe?", "Which objects are mentioned?")
         ]
         response = Mock()
         response.json.return_value = {"done_reason": "stop", "message": {"content": json.dumps({"questions": questions})}}

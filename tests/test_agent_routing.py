@@ -11,6 +11,11 @@ from app.cloud import looks_like_web_request
 
 
 class AgentRoutingTests(unittest.TestCase):
+    def setUp(self):
+        roots = patch("app.personal_files.personal_roots", return_value={})
+        roots.start()
+        self.addCleanup(roots.stop)
+
     def test_everyday_chat_does_not_need_tool_definitions(self) -> None:
         self.assertFalse(looks_like_desktop_action("Explain binary search in simple terms"))
         self.assertFalse(looks_like_desktop_action("Hi Amigo, how are you?"))
@@ -66,8 +71,17 @@ class AgentRoutingTests(unittest.TestCase):
         self.assertIn("hello", text)
 
     def test_local_context_window_is_bounded(self) -> None:
-        # Keeps a short active-chat context, not the full saved history database.
-        self.assertEqual(HISTORY_LIMIT, 4)
+        from app.agent import HISTORY_CHAR_LIMIT
+        agent = DesktopAgent()
+        history = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn-{i}: " + "x" * 900} for i in range(24)]
+        with patch.object(agent, "_ollama_chat", return_value={"message": {"content": "ok"}}) as model:
+            agent._respond_local("follow-up question", history, use_tools=False)
+        messages = model.call_args.args[0]
+        recent = messages[1:-1]
+        self.assertLessEqual(len(recent), HISTORY_LIMIT)
+        self.assertLessEqual(sum(len(item["content"]) for item in recent), HISTORY_CHAR_LIMIT)
+        self.assertTrue(any("turn-23" in item["content"] for item in recent))
+        self.assertEqual("follow-up question", messages[-1]["content"])
 
     def test_file_creation_without_filename_asks_for_filename_and_keeps_folder(self) -> None:
         parsed = parse_workspace_action("create a file under folder ideas and write what recursion means")

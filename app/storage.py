@@ -377,6 +377,87 @@ DOMAIN_MIGRATIONS: dict[int, str] = {
               (status != 'completed' AND activity_id IS NULL))
     );
     CREATE INDEX idx_focus_sessions_started ON focus_sessions(started_at DESC);
+    """,
+    9: """
+    CREATE TABLE learning_paths (
+        goal_id TEXT PRIMARY KEY REFERENCES goals(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE learning_path_steps (
+        id TEXT PRIMARY KEY,
+        goal_id TEXT NOT NULL REFERENCES learning_paths(goal_id) ON DELETE RESTRICT,
+        position INTEGER NOT NULL CHECK(position >= 0),
+        topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
+        milestone_id TEXT NOT NULL UNIQUE REFERENCES milestones(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(goal_id, position), UNIQUE(goal_id, topic_id)
+    );
+    CREATE TABLE learning_path_materials (
+        step_id TEXT NOT NULL REFERENCES learning_path_steps(id) ON DELETE RESTRICT,
+        material_id TEXT NOT NULL REFERENCES materials(id) ON DELETE RESTRICT,
+        PRIMARY KEY(step_id, material_id)
+    );
+    CREATE TABLE learning_path_notes (
+        step_id TEXT NOT NULL REFERENCES learning_path_steps(id) ON DELETE RESTRICT,
+        note_id TEXT NOT NULL UNIQUE REFERENCES knowledge_notes(id) ON DELETE RESTRICT,
+        PRIMARY KEY(step_id, note_id)
+    );
+    CREATE TABLE learning_path_quizzes (
+        step_id TEXT NOT NULL REFERENCES learning_path_steps(id) ON DELETE RESTRICT,
+        quiz_id TEXT NOT NULL UNIQUE REFERENCES learning_quizzes(id) ON DELETE RESTRICT,
+        kind TEXT NOT NULL DEFAULT 'concept' CHECK(kind IN ('concept','recall')),
+        PRIMARY KEY(step_id, quiz_id)
+    );
+    CREATE TABLE learning_path_note_sources (
+        note_id TEXT NOT NULL REFERENCES knowledge_notes(id) ON DELETE RESTRICT,
+        material_id TEXT NOT NULL REFERENCES materials(id) ON DELETE RESTRICT,
+        PRIMARY KEY(note_id, material_id)
+    );
+    CREATE TABLE learning_path_tasks (
+        step_id TEXT NOT NULL REFERENCES learning_path_steps(id) ON DELETE RESTRICT,
+        item_id TEXT NOT NULL UNIQUE REFERENCES daily_activity_items(id) ON DELETE RESTRICT,
+        PRIMARY KEY(step_id, item_id)
+    );
+    CREATE INDEX idx_path_steps_goal_position ON learning_path_steps(goal_id, position);
+    """,
+    10: """
+    CREATE TABLE document_notes (
+        id TEXT PRIMARY KEY,
+        material_id TEXT NOT NULL REFERENCES materials(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL CHECK(length(trim(title))>0),
+        topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
+        collection_label TEXT NOT NULL COLLATE NOCASE,
+        purpose TEXT NOT NULL DEFAULT '',
+        goal_id TEXT REFERENCES goals(id) ON DELETE RESTRICT,
+        project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
+        activity_id TEXT REFERENCES activities(id) ON DELETE RESTRICT,
+        calendar_event_id TEXT REFERENCES calendar_events(id) ON DELETE RESTRICT,
+        planned_session_id TEXT REFERENCES planned_sessions(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(material_id,collection_label,topic_id),
+        CHECK((goal_id IS NOT NULL)+(project_id IS NOT NULL)+(activity_id IS NOT NULL)+
+              (calendar_event_id IS NOT NULL)+(planned_session_id IS NOT NULL)<=1)
+    );
+    CREATE INDEX idx_document_notes_collection ON document_notes(collection_label,updated_at DESC);
+    CREATE TABLE conversation_document_context (
+        conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+        document_note_id TEXT NOT NULL REFERENCES document_notes(id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+    );
+    """,
+    11: """
+    CREATE TABLE viva_practice_attempts (
+        id TEXT PRIMARY KEY,
+        topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
+        source_kind TEXT NOT NULL CHECK(source_kind IN ('note','material','topic')),
+        source_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        questions_json TEXT NOT NULL,
+        responses_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX idx_viva_topic_created ON viva_practice_attempts(topic_id,created_at DESC);
     """
 }
 

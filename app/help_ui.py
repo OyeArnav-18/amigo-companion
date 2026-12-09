@@ -52,16 +52,21 @@ HELP_SECTIONS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "Learning": (
         "Use Learning to keep track of how you are getting on with each topic.",
         (
+            ("Learning path", "Open Learning path from the popup or Goals. Review your topic plan, attach sources, log study, save an editable takeaway and take a source-quoted check. The next step uses your saved evidence. Completing a milestone remains your decision."),
             ("Learning state", "Choose a simple state such as Learning, Understood, or Needs revision. It is your current view, not a grade."),
-            ("Evidence history", "Reflections, activity, and quiz results give you a record of what you have tried."),
-            ("Source-based quizzes", "Amigo can make questions from readable notes and materials linked to a topic. Add or index a source first."),
+            ("Evidence history", "Open the Evidence tab for readable summaries. Double-click a record or choose Open full history for its full text. Drag the divider in that window to resize the history and reader. Load older evidence shows more records."),
+            ("Interactive quizzes", "In Practice, choose Start a quiz and a specific saved note/PDF or topic sources. Instant MCQs use stated note facts; source recall tests exact wording. Check one answer at a time, then see your score and review. AI concept checks are experimental and refuse unsupported answer keys."),
+            ("Viva practice", "Answer aloud or type, reveal the source passage, then self-review or skip. Your written responses and self-reviews are saved as evidence, without automatic marks or audio recording."),
             ("Suggestions", "Suggestions point to a possible next step. You can accept, postpone, or dismiss them."),
         ),
     ),
     "Knowledge": (
         "Knowledge is your local library of notes and copied materials.",
         (
-            ("Notes", "Write and update topic-linked Markdown notes. Search can find text inside notes."),
+            ("Notes", "Write and update topic-linked Markdown notes. Search can find text inside notes. Choose Quiz / viva to practise a selected saved note, including generated notes."),
+            ("PDF notes", "In Notes, choose Add PDF notes. Give the PDF an event/programme label, a topic and optional context or connection to an existing goal, project, activity or calendar item. A local copy is kept; your original is unchanged."),
+            ("PDF context in chat", "Select a PDF and choose Use in chat, then ask naturally. Follow-up questions keep using that PDF and show page references. The Using PDF notes label shows the active source; Clear returns to general chat. History restores a chat's selected PDF."),
+            ("Scanned PDFs", "Only selectable PDF text can be read in this release. Image-only or scanned PDFs are saved, but need OCR before Amigo can answer from their contents. Importing notes does not automatically add dates to Calendar or mark activities complete."),
             ("Materials", "Importing copies a file into Amigo's Materials folder and leaves the original where it is. Readable files can be indexed for search."),
             ("Ask about sources", "Ask Amigo a question about local notes or indexed files. Check the source path shown with the answer."),
             ("Compare research", "Choose two indexed files to inspect their source sections, or ask Amigo to compare them with references."),

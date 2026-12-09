@@ -1,18 +1,23 @@
+# Personal settings and credentials
 .env
+.env.*
+!.env.example
+
+# Python runtime and caches
 .venv/
 __pycache__/
 *.py[cod]
-*.sqlite3
+.pytest_cache/
 *.log
 .DS_Store
 
-# Downloaded offline voice model (large; do not commit)
-/data/vosk-model-small-en-us-0.15/
-
-# Local microphone preference (machine-specific)
-/data/audio_input_device.txt
-
-# Local user data and generated project archives
+# Local user data, voice models, databases and material copies
 /data/
 /workspace/
+*.sqlite3
+*.sqlite3-*
+
+# Local upload staging, one-off development helpers and generated archives
+/.repo_upload_stage/
+/*.py
 /amigo_source_only.zip

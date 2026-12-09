@@ -544,7 +544,7 @@ class KnowledgeLinkService:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def import_material(self, source_path: str | Path, topic_names: Iterable[str]) -> MaterialRecord:
+    def import_material(self, source_path: str | Path, topic_names: Iterable[str], *, subfolder: str | None = None) -> MaterialRecord:
         topics = [_text(name, "At least one topic is required", maximum=200) for name in topic_names]
         if not topics:
             raise AmigoServiceError("Choose a topic to link this material to.")
@@ -563,8 +563,22 @@ class KnowledgeLinkService:
         if _is_reparse_point(root) or not root.exists() or not root.is_dir():
             raise AmigoServiceError("Amigo's managed materials folder is unavailable or redirected.")
         root = root.resolve(strict=True)
+        destination = root
+        if subfolder:
+            from pathlib import PurePosixPath, PureWindowsPath
+            portable = subfolder.replace("\\", "/")
+            relative, windows = PurePosixPath(portable), PureWindowsPath(subfolder)
+            if relative.is_absolute() or windows.drive or windows.root or any(part in {"..", "."} or ":" in part for part in relative.parts):
+                raise AmigoServiceError("Choose a folder inside Amigo Materials.")
+            for part in relative.parts:
+                destination = destination / part
+                if destination.exists() and _is_reparse_point(destination):
+                    raise AmigoServiceError("Linked material folders are blocked.")
+                destination.mkdir(exist_ok=True)
+                if _is_reparse_point(destination):
+                    raise AmigoServiceError("Linked material folders are blocked.")
         name = self._safe_filename(source.name)
-        target = self._unique_target(root, name)
+        target = self._unique_target(destination, name)
         digest = hashlib.sha256()
         try:
             with source.open("rb") as reader, target.open("xb") as writer:

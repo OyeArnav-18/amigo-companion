@@ -28,9 +28,10 @@ class MainWindowWorkspaceLayoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             database = SqliteDatabase(root / "amigo.sqlite3", copy_legacy=False)
-            with patch("app.ui.APP_DATA_DIR", root / "app-data"), patch("app.ui.PROJECT_ROOT", root):
+            with patch("app.ui.APP_DATA_DIR", root / "app-data"), patch("app.ui.PROJECT_ROOT", root), patch("app.local_runtime.ensure_ollama_running"):
                 window = MainWindow(database)
                 window.agent.health_check = lambda: "Test Ollama status"
+                window.set_expanded(True)
                 window.show()
                 self.application.processEvents()
                 self.assertEqual(6, window.workspace_stack.count())

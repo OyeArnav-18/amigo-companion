@@ -2,9 +2,46 @@
 
 This file is the source of truth for what Amigo's starter code supports. Update the stage status and change log as work is implemented and verified.
 
-**Last updated:** 2026-11-06  
+**Last updated:** 2026-12-09
+
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
+
+## Latest delivery — interactive practice and evidence
+
+- [x] One-question quiz cards, wrapping answers, immediate textual/color feedback, locked checked answers, progress, points/percentage results and review.
+- [x] Instant MCQs derived from note facts; separately labelled source recall and experimental quote-grounded AI concept checks.
+- [x] Direct practice from a saved/generated Markdown note, PDF, topic, PDF chat context or explicit chat request.
+- [x] Source-guided viva with optional written explanations, reveal, self-review/skip and persisted responses. No automatic viva grading or audio recording.
+- [x] Practice/Evidence/Next steps tabs; readable inline evidence list, adjustable full-history reader and older-record pagination.
+- [x] Additive schema 11, source isolation, exact note selection, score correctness, cancellation, answer-key rejection and old-data preservation checked.
+- [ ] AI pedagogical reliability, automated oral assessment, speech capture in viva and semantic retrieval remain future work.
+
+Last suite: 196 checks, 191 passed and 5 platform-dependent skips. See INTERACTIVE_PRACTICE_UPDATE.md for usage, validation and live model limitations.
+
+## Previous delivery — PDF notes with saved context
+
+- [x] Add PDF notes directly from Notes; preserve the original, copy locally and index selectable text in the background.
+- [x] Persistent title, topic, event/programme label, purpose and optional existing goal/project/activity/event/session association.
+- [x] Read-only text preview, open original copy, edit metadata, source/page references and duplicate-copy reuse.
+- [x] Visible document scope, contextual follow-up answers, named-PDF switching, ambiguity choice, Clear and per-chat History restoration.
+- [x] PDF question mode precedes cleanup/tools and stays on the local model. Scanned PDFs are stored with a clear unreadable-text state.
+- [x] Additive schema 10 retains schema 9 data; unsaved typed notes are protected during switching/import/quit.
+- [ ] OCR, automatic deadline extraction into Calendar, semantic search and whole-document exhaustive analysis remain future work.
+
+Last suite: 176 checks, 171 passed, 5 platform-dependent skips. Three real Ollama questions on a temporary two-page PDF verified a date, a pronoun follow-up venue question and acknowledgement of a missing registration fee. See PDF_NOTES_UPDATE.md.
+
+## Previous delivery — guided learning path
+
+- [x] Compact-first My day popup, expand/compact controls, personal-folder opening and reviewed Recycle Bin cleanup (November updates).
+- [x] One guided flow links ordered topics and goal milestones to step-specific materials, notes, study and checks.
+- [x] Instant source-recall checks, optional source-quote-validated AI concept checks, and editable AI drafts.
+- [x] Explicit user readiness after recall; no automatic mastery claim or milestone completion.
+- [x] Read-only assistant next-step answers use saved learning-path evidence and clarify multiple goals.
+- [x] Persistence across database reopening, source isolation, additive schema 9 and Today-task idempotence tested.
+- [ ] Personalised curricula, spaced repetition and broad real-user acceptance testing remain future work.
+
+Last suite: 157 checks, 152 passed and 5 platform-dependent skips. See LEARNING_PATH_UPDATE.md for evidence and model limitations. Stage descriptions below cover the existing component capabilities.
 
 ## Security contract
 
@@ -38,7 +75,8 @@ Amigo keeps its SQLite database under `%LOCALAPPDATA%\Amigo\amigo.sqlite3`. On f
 - [x] Two-column local-first workspace UI with tray show/hide controls.
 - [x] System tray show/hide and quit controls.
 - [x] Health check for the Ollama server and configured model.
-- [ ] Rendered Markdown, task cancellation, and semantic/vector memory search.
+- [x] Stop/Cancel controls for active requests and voice transcripts.
+- [ ] Rendered Markdown and semantic/vector memory search.
 
 ## Stage 2 — Desktop and workspace tools
 
@@ -116,7 +154,7 @@ Amigo keeps its SQLite database under `%LOCALAPPDATA%\Amigo\amigo.sqlite3`. On f
 - [x] Wake-word replies appear as text and are spoken briefly; typed/manual-mic replies remain text-only.
 - [x] Tray menu and Mic context menu allow microphone selection; common non-16 kHz input is resampled for Vosk.
 - [x] Subtle animated heartbeat indicator while the microphone listener is active.
-- [x] Wake-word detection opens the main workspace window and submits silence-ended voice commands.
+- [x] Wake-word detection opens the compact companion window and submits silence-ended voice commands.
 - [x] Persistent profile and user-approved memories with view/edit/delete controls.
 - [ ] Semantic/vector memory search.
 - [ ] More complete task planning, retries, cancellation, and outcome verification.

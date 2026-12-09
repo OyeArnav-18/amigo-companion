@@ -43,7 +43,7 @@ QLabel#brandMark {
     font-weight: 600;
 }
 QLabel#brandName { color: #25282B; font-family: 'Georgia'; font-size: 20pt; font-weight: 500; }
-QLabel#brandTag { color: #777B7C; font-size: 7.5pt; letter-spacing: 1.1px; }
+QLabel#brandTag { color: #58665D; font-size: 7.5pt; letter-spacing: 1.1px; }
 QLabel#status { color: #666A6C; font-size: 8.5pt; }
 QLabel#stageTag {
     color: #3E4245;
@@ -55,7 +55,7 @@ QLabel#stageTag {
     font-weight: 650;
 }
 QLabel#chatTitle { color: #292C2F; font-size: 11pt; font-weight: 650; }
-QLabel#chatSubtitle { color: #767A7B; font-size: 8.5pt; }
+QLabel#chatSubtitle { color: #58665D; font-size: 8.5pt; }
 QFrame#separator { background: #D6D6D2; max-height: 1px; border: none; }
 QScrollArea { border: none; background-color: #FFFEFB; }
 QScrollArea#todayScroll { background-color: transparent; border: none; }
@@ -71,7 +71,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 QWidget#chatContent { background: transparent; }
 QLabel#emptyTitle { color: #292C2F; font-family: 'Georgia'; font-size: 22pt; font-weight: 500; }
 QLabel#emptySub { color: #666B6D; font-size: 10pt; }
-QLabel#privacyNote { color: #777B7D; font-size: 8pt; }
+QLabel#privacyNote { color: #58665D; font-size: 8pt; }
 QFrame#userBubble {
     background: #EEEEEC;
     border: 1px solid #DDDDDA;
@@ -146,7 +146,7 @@ QPushButton#primaryAction:hover, QPushButton#sendButton:hover { background: #111
 QPushButton#secondaryAction { background: #FEFEFD; color: #373B3D; }
 QPushButton#quietAction { background: transparent; border-color: transparent; color: #656A6C; }
 QPushButton#warningAction { color: #55595B; background: #F3F3F1; border-color: #D9D9D5; }
-QPushButton#hideButton { background: transparent; border: none; color: #777B7D; font-size: 15pt; padding: 2px 7px; }
+QPushButton#hideButton { background: transparent; border: none; color: #58665D; font-size: 15pt; padding: 2px 7px; }
 QPushButton#hideButton:hover { background: #E5E5E2; color: #35393B; }
 QPushButton#suggestion {
     background: #FEFEFD;
@@ -158,7 +158,7 @@ QPushButton#suggestion {
 }
 QPushButton#suggestion:hover { background: #EEEEEC; border-color: #C6C7C4; }
 QPushButton#micButton[recording="true"] { background: #E1E1DE; border-color: #AEB0AE; color: #292C2F; }
-QLabel#composerHint { color: #777B7D; font-size: 8pt; }
+QLabel#composerHint { color: #58665D; font-size: 8pt; }
 QMenu, QDialog { background: #FEFEFD; color: #292C2F; border: 1px solid #D7D7D3; }
 QListWidget {
     background: #FEFEFD;
@@ -183,7 +183,7 @@ QLabel#pageDescription { color: #686D70; font-size: 9pt; }
 QLabel#sectionTitle { color: #292D30; font-family: 'Consolas'; font-size: 9.5pt; font-weight: 700; }
 QLabel#sectionKicker { color: #686D70; font-family: 'Consolas'; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
 QLabel#metaText { color: #696E70; font-size: 9pt; }
-QLabel#footnote { color: #777B7D; font-size: 8pt; }
+QLabel#footnote { color: #58665D; font-size: 8pt; }
 QFrame#contentCard {
     background: #FEFEFD;
     border: 1px dotted #CACBC8;
@@ -233,7 +233,7 @@ QPushButton#goalPreview {
     color: #34383A;
 }
 QPushButton#goalPreview:hover { background: #EAEAE8; border-color: #BABBB8; }
-QLabel#heatmapWeekday { color: #777B7D; font-size: 8pt; }
+QLabel#heatmapWeekday { color: #58665D; font-size: 8pt; }
 QToolButton#heatmapDay {
     background: #EAEAE8;
     border: 1px solid transparent;
@@ -291,3 +291,44 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 
 
 TODAY_STYLE = APP_STYLE + "\n" + PRODUCT_STYLE
+
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
+
+
+def apply_theme(app: QApplication) -> None:
+    # Native Windows dark mode otherwise supplies white text to our light cards.
+    # Fusion and an explicit palette also cover menus, popups and inactive windows.
+    app.setStyle("Fusion")
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    palette = QPalette()
+    colors = {
+        "Window": "#F7F8F5", "WindowText": "#253D39",
+        "Base": "#FFFFFF", "AlternateBase": "#F0F4EB", "Text": "#253D39",
+        "Button": "#FFFFFF", "ButtonText": "#34584D",
+        "PlaceholderText": "#617268", "BrightText": "#FFFFFF",
+        "Highlight": "#D8E5D7", "HighlightedText": "#253D39",
+        "ToolTipBase": "#FFFFFF", "ToolTipText": "#253D39",
+        "Link": "#34584D", "LinkVisited": "#52665C",
+        "Light": "#FFFFFF", "Midlight": "#E8EEE4", "Mid": "#BBC9BB",
+        "Dark": "#718174", "Shadow": "#4C5B50", "Accent": "#3F6858",
+    }
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):
+        for role, value in colors.items():
+            palette.setColor(group, getattr(QPalette.ColorRole, role), QColor(value))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor("#617268"))
+    app.setPalette(palette)
+
+APP_STYLE += """
+QLabel#emptyTitle { font-family: 'Segoe UI'; font-size: 17pt; color: #253D39; }
+QLabel#brandMark { background: #DFEADC; color: #34584D; }
+QPushButton#sendButton { background: #34584D; color: white; border: 1px solid #34584D; }
+QPushButton#sendButton:hover { background: #456F5D; }
+QLabel#status { color: #46574D; }
+QMenu { background: white; color: #253D39; border: 1px solid #BBC9BB; padding: 5px; }
+QMenu::item { padding: 7px 14px; }
+QMenu::item:selected { background: #DFEADC; color: #253D39; }
+"""

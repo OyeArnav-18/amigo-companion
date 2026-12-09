@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -35,6 +36,7 @@ from .config import LEGACY_WORKSPACE_DIR, WORKSPACE_DIR
 from .services import ActivityService, GoalService, KnowledgeLinkService, ProgressQuery
 from .features import ProjectService
 from .knowledge import KnowledgeService
+from .document_notes_ui import DocumentNotesMixin
 from .storage import SqliteDatabase
 from .theme import PRODUCT_STYLE
 
@@ -181,6 +183,7 @@ class MaterialImportWorker(QThread):
 
 
 class GoalManagerPanel(QWidget):
+    learningPathRequested = Signal(str)
     """Structured first-release workspace for goals, milestones, and actual work."""
 
     def __init__(self, database: SqliteDatabase, parent: QWidget | None = None) -> None:
@@ -230,6 +233,11 @@ class GoalManagerPanel(QWidget):
         left_actions.addWidget(self.add_goal_button)
         left_actions.addWidget(self.log_activity_button)
         left.addLayout(left_actions)
+        self.path_button = QPushButton("Learning path →")
+        self.path_button.setObjectName("secondaryAction")
+        self.path_button.setToolTip("Study sources, save a takeaway and check understanding for this goal")
+        self.path_button.clicked.connect(lambda: self.learningPathRequested.emit(self._selected_goal_id() or ""))
+        left.addWidget(self.path_button)
         self.import_button = QPushButton("Import a material…")
         self.import_button.setToolTip("Copy a selected original file into Amigo Materials and link it to a topic.")
         self.import_button.setObjectName("quietAction")
@@ -696,11 +704,12 @@ class MaterialIndexWorker(QThread):
             self.completed.emit(result)
 
 
-class KnowledgeLibraryPanel(QWidget):
+class KnowledgeLibraryPanel(DocumentNotesMixin, QWidget):
     """Local Markdown notes, registered materials, and full-text search."""
 
     askRequested = Signal(str)
     compareRequested = Signal(str)
+    documentAskRequested = Signal(str, str)
 
     def __init__(self, database: SqliteDatabase, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -719,7 +728,7 @@ class KnowledgeLibraryPanel(QWidget):
         intro = QLabel("Knowledge · your notes and reading")
         intro.setObjectName("pageTitle")
         root.addWidget(intro)
-        help_text = QLabel("Search text from your Markdown notes and registered materials. Sources stay on this device.")
+        help_text = QLabel("Add PDF notes for an event or programme, write notes, and ask questions with their context. Sources stay on this device.")
         help_text.setObjectName("pageDescription")
         help_text.setWordWrap(True)
         root.addWidget(help_text)
@@ -777,13 +786,24 @@ class KnowledgeLibraryPanel(QWidget):
         self.note_content.setPlaceholderText("Write a Markdown note…")
         self.save_note_button = QPushButton("Save note")
         self.save_note_button.setObjectName("primaryAction")
-        self.save_note_button.clicked.connect(self._save_note)
+        self.save_note_button.clicked.connect(lambda: self._save_note())
         note_editor_panel.addWidget(self.note_title)
         note_editor_panel.addWidget(self.note_topic)
         note_editor_panel.addWidget(self.note_content, 1)
-        note_editor_panel.addWidget(self.save_note_button)
+        note_actions = QHBoxLayout()
+        self.practice_note_button = QPushButton("Quiz / viva…")
+        self.practice_note_button.clicked.connect(self._practise_current_note)
+        note_actions.addWidget(self.save_note_button,1)
+        note_actions.addWidget(self.practice_note_button)
+        note_editor_panel.addLayout(note_actions)
         notes_layout.addLayout(note_list_panel, 2)
-        notes_layout.addLayout(note_editor_panel, 4)
+        typed_note_page = QWidget()
+        typed_note_page.setLayout(note_editor_panel)
+        self.note_editor_stack = QStackedWidget()
+        self.note_editor_stack.addWidget(typed_note_page)
+        self._build_pdf_page()
+        note_list_panel.addWidget(self.add_pdf_button)
+        notes_layout.addWidget(self.note_editor_stack, 4)
         self.tabs.addTab(notes_page, "Notes")
 
         materials_page = QWidget()
@@ -827,6 +847,9 @@ class KnowledgeLibraryPanel(QWidget):
         self._refresh_notes()
         self._refresh_materials()
         self._refresh_discoveries()
+        self.note_title.textChanged.connect(self._mark_note_dirty)
+        self.note_topic.currentTextChanged.connect(self._mark_note_dirty)
+        self.note_content.textChanged.connect(self._mark_note_dirty)
 
     def _refresh_topics(self) -> None:
         current = self.note_topic.currentText()
@@ -836,63 +859,6 @@ class KnowledgeLibraryPanel(QWidget):
             self.note_topic.setCurrentText(current)
         elif not self.note_topic.count():
             self.note_topic.setCurrentText("General")
-
-    def _refresh_notes(self, preserve_id: str | None = None) -> None:
-        selected_id = preserve_id or self._note_id
-        self.note_list.blockSignals(True)
-        self.note_list.clear()
-        selected = None
-        for note in self.knowledge.list_notes():
-            item = QListWidgetItem(f"{note['title']}  ·  {note['topic_name']}")
-            item.setData(Qt.ItemDataRole.UserRole, note["id"])
-            item.setToolTip(f"Knowledge/{note['relative_path']}")
-            self.note_list.addItem(item)
-            if note["id"] == selected_id:
-                selected = item
-        if self.note_list.count() == 0:
-            empty_item = QListWidgetItem("No notes yet.\nCreate a note to keep a useful idea close.")
-            empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
-            self.note_list.addItem(empty_item)
-        if selected:
-            self.note_list.setCurrentItem(selected)
-        self.note_list.blockSignals(False)
-        if selected:
-            self._load_selected_note(selected, None)
-
-    def _load_selected_note(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
-        if current is None:
-            return
-        note_id = str(current.data(Qt.ItemDataRole.UserRole))
-        try:
-            note = self.knowledge.read_note(note_id)
-        except AmigoServiceError as exc:
-            QMessageBox.warning(self, "Note unavailable", str(exc))
-            return
-        self._note_id = note_id
-        self.note_title.setText(str(note["title"]))
-        self.note_topic.setCurrentText(str(note["topic_name"]))
-        self.note_content.setPlainText(str(note["content"]))
-
-    def _new_note(self) -> None:
-        self.note_list.clearSelection()
-        self._note_id = None
-        self.note_title.setText("Untitled note")
-        self.note_topic.setCurrentText(self.note_topic.currentText() or "General")
-        self.note_content.clear()
-        self.note_content.setFocus()
-
-    def _save_note(self) -> None:
-        try:
-            record = self.knowledge.save_note(
-                self.note_title.text(), self.note_topic.currentText(), self.note_content.toPlainText(), self._note_id
-            )
-        except AmigoServiceError as exc:
-            QMessageBox.warning(self, "Note not saved", str(exc))
-            return
-        self._note_id = str(record["id"])
-        self._refresh_topics()
-        self._refresh_notes(self._note_id)
-        self.material_status.setText(f"Saved Knowledge/{record['relative_path']} and updated local search.")
 
     def _search(self) -> None:
         query = self.search_edit.text().strip()
@@ -1069,5 +1035,5 @@ class KnowledgeLibraryPanel(QWidget):
         self._index_worker = None
 
     def is_busy(self) -> bool:
-        return any(worker is not None and worker.isRunning() for worker in (self._import_worker, self._index_worker))
+        return any(worker is not None and worker.isRunning() for worker in (self._import_worker, self._index_worker, self._pdf_worker))
 

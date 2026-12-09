@@ -1,4 +1,57 @@
-# Amigo — Local-first Desktop Agent (Windows starter)
+# AMIGO — Corner Companion upgrade
+
+This version builds on **Nidhi-p28/amigo**, commit `f214870`, preserving its goals, projects/study hubs, learning, knowledge indexing, calendar, profile, chat history and guarded file-management tools.
+
+## Interactive quizzes, viva and evidence
+
+Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Instant MCQs derive questions and keys from stated note facts; source recall and viva are also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. The experimental AI concept option rejects unsupported answer keys.
+
+**Learning → Evidence** has readable summaries, **Open full history** with an adjustable detail reader, and older-record pagination. Practice and recommendations are separate tabs, giving evidence space to be read. See [INTERACTIVE_PRACTICE_UPDATE.md](INTERACTIVE_PRACTICE_UPDATE.md).
+
+## PDF notes and event context
+
+In **Knowledge → Notes**, choose **+ Add PDF notes…**. Add a title, topic, event/programme label and optional background. Connect the notes to an existing goal, project, completed activity, event or study session if useful. AMIGO copies the original into `My Materials/PDF Notes/<label>/`, indexes selectable text locally, and lists it alongside typed notes. Identical PDFs reuse their registered copy.
+
+Select **Use in chat** to ask questions without repeating the filename, or **Summarise notes** for an excerpt-based overview. A visible **Using PDF notes** label shows the current source; **Clear** returns to general chat. PDF questions stay within that document, retain follow-up context and show page/source references. Opening that chat from History restores its selected PDF. See [PDF_NOTES_UPDATE.md](PDF_NOTES_UPDATE.md) for usage, limits and verification.
+
+
+## Guided learning path update
+
+Open **Learning path** from the compact popup, Goals or the ••• menu. A single flow connects your goal and ordered topics to original materials, editable notes, actual study, source-based checks and a reasoned next step. Quick source-recall checks are instant; deeper AI checks are optional and reject unsupported output. See [LEARNING_PATH_UPDATE.md](LEARNING_PATH_UPDATE.md).
+
+## Context and cleanup update
+
+AMIGO now scans Desktop, Documents or Downloads for verified duplicate copies, notebooks, large files and installers/archives. It retains folder and date filters across follow-ups. Use **Scan Downloads / cleanup** in the menu or ask naturally, then open **Review cleanup**. Files start unchecked; selected files are rechecked and moved to the Recycle Bin only after confirmation. See [CONTEXT_CLEANUP_UPDATE.md](CONTEXT_CLEANUP_UPDATE.md) for scope, limits and verification.
+
+## My day popup update
+
+The compact view now includes a growth plant, today’s tasks and upcoming due dates beside chat. Personal-folder opening searches Desktop, Documents and Downloads as well as My Materials. See [MY_DAY_UPDATE.md](MY_DAY_UPDATE.md) for commands and scope.
+
+## Start small, expand when needed
+
+- A manual launch opens a bottom-right companion occupying about one fifth of the available screen. It stays above other windows in compact mode.
+- Click **Expand ↗**, or type/say **“expand Amigo”**, **“show workspace”** or **“show dashboard”** to open the full workspace.
+- Click **Compact ↙**, or type/say **“compact mode”** or **“make smaller”** to return to the corner. Your conversation and selected workspace page are preserved.
+- Close the window to hide it. With the local speech model installed, say **“Amigo”** to reopen it, then speak your command. Recognition depends on microphone quality and pronunciation.
+- The **•••** menu keeps chat history, profile, search, help and AI setup available without crowding the compact header. The full workspace has its own navigation row.
+- **AI: connected / AI: setup** opens local connection details, lists installed Ollama models, and lets you save a model selection for the next restart.
+- A single running instance owns the tray and microphone. Launching AMIGO again brings it forward.
+
+The light palette explicitly covers active, inactive and disabled controls so Windows dark mode cannot supply white text on light backgrounds.
+
+## Local setup for this desktop
+
+The current machine uses a CPU-only official portable Ollama installation in `D:/AMIGO-Runtime/Ollama`, with models in `D:/AMIGO-Runtime/Models`. This avoids filling C:. The selected model is `qwen3.5:2b`. These machine-specific paths belong only in `.env`, which is excluded from source archives.
+
+Optional `.env` entries `AMIGO_OLLAMA_EXECUTABLE` and `AMIGO_OLLAMA_MODELS` let AMIGO start that explicit local installation when needed. Without them, start the normal Ollama app yourself. Ollama startup and checks run in a background worker.
+
+The included `.env.example` enables Stage 2 file tools. Cloud/web research remains optional and requires separate Stage 3 configuration. Voice recognition is local Vosk; spoken replies use Windows speech. Pause or resume wake listening from the tray or the ••• menu. AMIGO does not add itself to Windows startup.
+
+Source-only archives exclude virtual environments, models, personal databases, `.env` and local documents. On another PC: create `.venv`, install `requirements.txt`, copy `.env.example` to `.env`, install/pull the chosen Ollama model and run `setup_voice.ps1`, then launch `run_amigo.bat`.
+
+---
+
+# Original project reference
 
 Amigo is a local-first Windows desktop companion. Its main window brings Today, Goals, Projects and Study Hubs, Learning, Knowledge, and Calendar together with assistant chat. Chat uses a local Ollama model, workspace actions use guarded tools, and web research can optionally route to Gemini with Google Search grounding.
 
@@ -103,7 +156,7 @@ The project is designed as a starting point for Windows with 16 GB RAM and a 6 G
 
 ## Stage-by-stage switches
 
-Edit `AMIGO_STAGE` in `.env`, then restart Amigo. The default is Stage 1, so desktop tools and cloud routing are not enabled initially.
+Edit `AMIGO_STAGE` in `.env`, then restart Amigo. The supplied example now uses Stage 2 for local desktop/file tools. Stage 3 cloud routing remains opt-in.
 
 ### Stage 1 — Desktop companion + local chat
 

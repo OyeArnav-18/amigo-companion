@@ -387,7 +387,7 @@ class KnowledgeService:
     def reindex_all(self) -> list[dict[str, Any]]:
         return [self.index_material(str(row["id"])) for row in self.list_materials()]
 
-    def search(self, query: str, *, limit: int = 8, topic_id: str | None = None) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 8, topic_id: str | None = None, material_id: str | None = None) -> list[dict[str, Any]]:
         tokens = [token for token in _TOKEN.findall(str(query or "").casefold()) if token not in _STOPWORDS]
         if not tokens:
             tokens = _TOKEN.findall(str(query or "").casefold())
@@ -400,7 +400,18 @@ class KnowledgeService:
 
         def run(match: str) -> list[dict[str, Any]]:
             with self.db.connection() as connection:
-                if topic_id:
+                if material_id:
+                    rows = connection.execute(
+                        """SELECT c.id,c.note_id,c.material_id,c.title,c.body,c.source_path,c.source_locator,
+                                  t.name AS topic_name,snippet(knowledge_fts,1,'…','…',' … ',36) AS excerpt,
+                                  bm25(knowledge_fts,4.0,1.0) AS score
+                           FROM knowledge_fts JOIN knowledge_chunks c ON c.id=knowledge_fts.rowid
+                           LEFT JOIN topics t ON t.id=c.topic_id
+                           JOIN material_index_state s ON s.material_id=c.material_id
+                           WHERE knowledge_fts MATCH ? AND s.status='indexed' AND c.material_id=?
+                           ORDER BY score LIMIT ?""", (match,material_id,limit)
+                    ).fetchall()
+                elif topic_id:
                     rows = connection.execute(
                         """SELECT c.id, c.note_id, c.material_id, c.title, c.body, c.source_path, c.source_locator,
                                   t.name AS topic_name, snippet(knowledge_fts, 1, '…', '…', ' … ', 36) AS excerpt,

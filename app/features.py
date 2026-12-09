@@ -205,15 +205,15 @@ class LearningService:
             )
             return dict(connection.execute("SELECT * FROM topic_learning_state WHERE topic_id=?", (topic_id,)).fetchone())
 
-    def evidence(self, topic_id: str, limit: int = 30) -> list[dict[str, Any]]:
+    def evidence(self, topic_id: str, limit: int = 30, offset: int = 0) -> list[dict[str, Any]]:
         with self.db.connection() as connection:
             return [dict(row) for row in connection.execute(
-                "SELECT * FROM learning_evidence WHERE topic_id=? ORDER BY created_at DESC LIMIT ?",
-                (topic_id, max(1, min(int(limit), 100))),
+                "SELECT * FROM learning_evidence WHERE topic_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
+                (topic_id, max(1, min(int(limit), 200)), max(0,int(offset))),
             ).fetchall()]
 
     def add_reflection(self, topic_id: str, content: str) -> dict[str, Any]:
-        content = _text(content, "Learning reflection")
+        content = _text(content, "Learning reflection", maximum=4000)
         if len(content) > 4000:
             raise AmigoServiceError("A learning reflection must be 4,000 characters or fewer.")
         evidence_id, timestamp = str(uuid.uuid4()), _now()
@@ -259,7 +259,10 @@ class LearningService:
                 raise AmigoServiceError("Quiz questions must have a prompt and 2 to 6 answer choices.")
             if not isinstance(answer, int) or not 0 <= answer < len(options):
                 raise AmigoServiceError("A quiz answer key was invalid. No quiz was saved.")
-            clean.append({"question": prompt[:1000], "options": options, "answer_index": answer, "explanation": explanation[:1500]})
+            entry = {"question": prompt[:1000], "options": options, "answer_index": answer, "explanation": explanation[:1500]}
+            for key in ('practice_kind', 'support_quote', 'source_index'):
+                if key in question: entry[key] = question[key]
+            clean.append(entry)
         quiz_id, timestamp = str(uuid.uuid4()), _now()
         title = f"{self._topic_name(topic_id)} · quick quiz"
         with self.db.connection() as connection:
@@ -295,7 +298,9 @@ class LearningService:
             score += int(answer == question["answer_index"])
         total, ratio = len(questions), score / max(1, len(questions))
         attempt_id, timestamp, evidence_id = str(uuid.uuid4()), _now(), str(uuid.uuid4())
-        summary = f"Quiz result: {score}/{total} correct ({round(ratio * 100)}%)."
+        recall = all(question.get('practice_kind') in {'source_recall','source_facts'} for question in questions)
+        label = ('Source recall' if all(question.get('practice_kind') == 'source_recall' for question in questions) else 'Source quiz') if recall else 'Quiz result'
+        summary = f"{label}: {score}/{total} correct ({round(ratio * 100)}%)."
         with self.db.connection() as connection:
             connection.execute(
                 """INSERT INTO learning_quiz_attempts(id,quiz_id,score,total,answers_json,created_at)
@@ -307,7 +312,7 @@ class LearningService:
                    VALUES(?,?,'quiz',?,?,?,?)""",
                 (evidence_id, quiz["topic_id"], summary, ratio, attempt_id, timestamp),
             )
-            if ratio < 0.65:
+            if ratio < 0.65 and not recall:
                 topic_id = str(quiz["topic_id"])
                 connection.execute(
                     """INSERT INTO topic_learning_state(topic_id,state,rationale,updated_at)

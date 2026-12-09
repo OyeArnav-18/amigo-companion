@@ -5,3 +5,4 @@ sounddevice>=0.5.1
 vosk>=0.3.45
 pyttsx3>=2.98
 pypdf>=5.0
+Send2Trash>=2.1
