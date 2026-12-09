@@ -2,9 +2,15 @@
 
 This version builds on **Nidhi-p28/amigo**, commit `f214870`, preserving its goals, projects/study hubs, learning, knowledge indexing, calendar, profile, chat history and guarded file-management tools.
 
+## Learning awareness and quicker study practice
+
+Ask **“What have I learned so far?”** to see your saved materials, recorded work, topic progress, practice and events. Local chat receives this context automatically; uploads and calendar plans are kept distinct from studied or mastered topics.
+
+The recommended **AI study session** creates six short-answer questions in one request. Answer, reveal the source and self-review; preparing questions does not create a score or learning evidence. The actual DSA trial returned six questions in 95.4 seconds. Multiple-choice AI checks remain an optional slower mode. **Continue prepared study session** reopens an existing bank. See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md).
+
 ## Source quizzes and a calmer notes reader
 
-Knowledge/Notes now gives the preview room to read, keeps long titles bounded and moves secondary controls under **More**. Select **Practise → Source quiz** to prepare up to three questions with a separate per-choice AI review. Accepted questions become **Saved source quiz · instant** for reuse; source edits require fresh preparation. The old sentence-rewriting instant quizzes are retired from the menus. See [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for research, checks and limits.
+Knowledge/Notes gives the preview room to read, keeps long titles bounded and moves secondary controls under **More**. **Practise → AI study session** is the recommended short-answer flow. **Multiple-choice AI check** is an optional slower flow with detailed review. **Continue prepared study session** reopens already generated questions; older saved MCQ sets are labelled separately. See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md) for the current default and [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for MCQ validation details.
 
 ## Context-aware exam practice
 
@@ -12,7 +18,7 @@ Practice now identifies question sheets before generating a quiz. An OS exam she
 
 ## Interactive quizzes, viva and evidence
 
-Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Source quizzes use local AI drafting, blind per-choice review and a bounded repair pass; accepted questions can be reused instantly. Viva is also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. Ambiguous, unsupported or inconsistent keys are filtered, although AI review can still make mistakes.
+Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Short-answer study sessions use one AI request, source passage reveal and self-review. Optional MCQs use separate answer review and may take longer. Viva is also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. Ambiguous, unsupported or inconsistent keys are filtered, although AI review can still make mistakes.
 
 **Learning → Evidence** has readable summaries, **Open full history** with an adjustable detail reader, and older-record pagination. Practice and recommendations are separate tabs, giving evidence space to be read. See [INTERACTIVE_PRACTICE_UPDATE.md](INTERACTIVE_PRACTICE_UPDATE.md).
 

@@ -7,7 +7,20 @@ This file is the source of truth for what Amigo's starter code supports. Update 
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
 
-## Latest delivery — source practice and readable notes
+## Latest delivery — learning context and practical study sessions
+
+- [x] Learning overview from saved materials, notes, work, assessments, self-reviews and calendar events; relevant context is available to ordinary local chat.
+- [x] Reject the DSA comparison continuation as a bogus exam question; preserve genuine code and numerical givens.
+- [x] Bounded question/answer/source panes and visible self-review controls.
+- [x] Recommended six-question, one-request AI short-answer session with source anchors and explicit self-review.
+- [x] Prepared sessions stored separately from attempts; source invalidation and additive schema 12 preserve previous data.
+- [x] Real DSA trial: 6 questions in 95.4 seconds, 1 request. 244 checks: 239 passed, 5 skipped.
+- [ ] Automatic semantic grading, comprehensive source coverage and inferred mastery are not implemented.
+
+See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md).
+
+## Previous delivery — source practice and readable notes
+
 
 - [x] Bounded long filenames, adjustable library/reader split, larger preview, compact actions and full metadata in More.
 - [x] Retire sentence-to-question instant generators from active practice menus.

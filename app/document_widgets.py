@@ -1,12 +1,12 @@
 """Bounded document titles and a two-line library list, independent of filename length."""
 from PySide6.QtCore import Qt,QSize
 from PySide6.QtGui import QPalette,QColor
-from PySide6.QtWidgets import QLabel,QStyledItemDelegate,QStyle,QStyleOptionViewItem
+from PySide6.QtWidgets import QLabel,QStyledItemDelegate,QStyle,QStyleOptionViewItem,QSizePolicy
 
 
 class ElidedDocumentLabel(QLabel):
     def __init__(self,*args,**kwargs):
-        super().__init__(*args,**kwargs);self.full_text='';self.setMinimumWidth(0);self.setTextFormat(Qt.TextFormat.PlainText)
+        super().__init__(*args,**kwargs);self.full_text='';self.setMinimumWidth(0);self.setTextFormat(Qt.TextFormat.PlainText);self.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
     def setText(self,text):
         self.full_text=str(text);self.setToolTip(self.full_text);self.setAccessibleName(self.full_text);self._fit()
     def resizeEvent(self,event):

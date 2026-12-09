@@ -462,6 +462,21 @@ DOMAIN_MIGRATIONS: dict[int, str] = {
 }
 
 
+DOMAIN_MIGRATIONS[12] = """
+CREATE TABLE study_card_sets (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    questions_json TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+
 class SqliteDatabase:
     """Small connection-per-operation SQLite boundary with additive schema migrations."""
 

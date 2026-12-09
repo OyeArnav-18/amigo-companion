@@ -135,7 +135,7 @@ class DomainServiceTests(unittest.TestCase):
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             foreign_keys = connection.execute("PRAGMA foreign_keys").fetchone()[0]
             journal = connection.execute("PRAGMA journal_mode").fetchone()[0]
-        self.assertEqual(version, 11)
+        self.assertEqual(version, 12)
         self.assertEqual(foreign_keys, 1)
         self.assertEqual(journal.casefold(), "wal")
 

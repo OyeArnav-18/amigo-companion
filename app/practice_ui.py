@@ -11,6 +11,7 @@ from .features import LearningService
 from .practice import PracticeService
 from .semantic_quiz import prepare_questions,cached_questions,save_session
 from .quiz_client import OllamaQuizClient
+from .study_cards import StudyCardsService
 
 
 
@@ -41,15 +42,27 @@ class PracticeGenerationWorker(QThread):
             if not self.cancel_event.is_set():self.failed.emit('Practice preparation could not finish. '+str(exc))
 
 
+class StudySessionWorker(PracticeGenerationWorker):
+    def __init__(self,service,source,count=6,parent=None):
+        super().__init__(service,source,parent);self.count=count
+        self.client=OllamaQuizClient(self.cancel_event.is_set,max_tokens=900,include_schema=False)
+    def run(self):
+        try:
+            session=StudyCardsService(self.service.db).prepare(self.source,self.client,self.count,self.cancel_event.is_set,self.status_changed.emit)
+            if session and not self.cancel_event.is_set():self.created.emit(session)
+        except Exception as exc:
+            if not self.cancel_event.is_set():self.failed.emit('Study preparation could not finish. '+str(exc))
+
+
 class GenerationDialog(QDialog):
-    def __init__(self,service,source,parent=None):
+    def __init__(self,service,source,parent=None,*,guided=False,count=6):
         super().__init__(parent);self.setWindowTitle('Preparing source practice');self.setStyleSheet(PRACTICE_STYLE)
         self.resize(470,230);self.quiz=None;self.error='';self.running=True;self.cancelled=False
         layout=QVBoxLayout(self);layout.addWidget(label('Preparing useful questions','practiceTitle'))
-        self.status=label('Drafting and independently reviewing up to three questions on this device. First preparation can take a few minutes; accepted questions are saved for instant reuse.');layout.addWidget(self.status)
+        self.status=label(f'Preparing {count} short-answer questions with a single local AI request. Answers are compared with source passages and self-reviewed.' if guided else 'Multiple-choice checks use extra AI review and take longer. Up to three questions will be prepared.');layout.addWidget(self.status)
         self.progress=QProgressBar();self.progress.setRange(0,0);layout.addWidget(self.progress)
         self.cancel_button=QPushButton('Cancel generation');self.cancel_button.clicked.connect(self.reject);layout.addWidget(self.cancel_button)
-        self.worker=PracticeGenerationWorker(service,source,self)
+        self.worker=StudySessionWorker(service,source,count,self) if guided else PracticeGenerationWorker(service,source,self)
         self.worker.status_changed.connect(self.status.setText);self.worker.created.connect(self._ready);self.worker.failed.connect(self._failed);self.worker.finished.connect(self._finished)
         self.worker.start()
     def _ready(self,quiz):self.quiz=quiz
@@ -84,8 +97,8 @@ class PracticeSetupDialog(QDialog):
                 if self.source_combo.itemData(index)==selected:self.source_combo.setCurrentIndex(index);break
         self.source_summary=label('','practiceMuted');layout.addWidget(self.source_summary)
         self.mode_combo=QComboBox();self.focus_combo=QComboBox();self.count_combo=QComboBox()
-        for count in (3,5,8):self.count_combo.addItem('Up to '+str(count)+' questions',count)
-        self.count_combo.setCurrentIndex(1)
+        for count in (3,5,6,8):self.count_combo.addItem('Up to '+str(count)+' questions',count)
+        self.count_combo.setCurrentIndex(2)
         form.addRow('Source',self.source_combo);form.addRow('Practice style',self.mode_combo)
         form.addRow('Focus topic',self.focus_combo);form.addRow('Session length',self.count_combo);layout.addLayout(form)
         self.description=label();layout.addWidget(self.description)
@@ -106,17 +119,20 @@ class PracticeSetupDialog(QDialog):
             for topic in profile['topics']:self.focus_combo.addItem(topic['title'],topic['key'])
             titles=', '.join(topic['title'] for topic in profile['topics'])
             self.source_summary.setText(profile['summary']+('\nCovered topics: '+titles if titles else ''))
-            if profile['topics']:self.mode_combo.addItem('Topic concepts · reviewed OS background, instant','topics')
+            if profile['topics']:self.mode_combo.addItem('Reviewed OS concept questions','topics')
             if profile['questions']:self.mode_combo.addItem('Original exam questions · written practice','paper')
             if not paper:
-                self.mode_combo.addItem('Source quiz · prepare with AI and review','concept')
+                self.mode_combo.addItem('AI study session · short answers (recommended)','guided')
+                prepared=StudyCardsService(self.service.db).cached(source)
+                if prepared:self.mode_combo.addItem('Continue prepared study session ('+str(len(prepared['questions']))+' questions)','guided_cached')
+                self.mode_combo.addItem('Multiple-choice AI check · slower','concept')
                 saved=cached_questions(self.service,source)
-                if saved:self.mode_combo.addItem('Saved source quiz · instant ('+str(len(saved))+' questions)','cached')
+                if saved:self.mode_combo.addItem('Earlier multiple-choice set ('+str(len(saved))+' questions)','cached')
             self.mode_combo.addItem('Viva · topic-focused, self-review','viva')
             available=[self.mode_combo.itemData(i) for i in range(self.mode_combo.count())]
-            if paper and previous in {'facts','recall','concept'}:preferred='topics' if 'topics' in available else 'paper'
+            if paper and previous in {'facts','recall','concept','guided','guided_cached'}:preferred='paper'
             elif previous in available:preferred=previous
-            else:preferred='paper' if paper else 'topics' if 'topics' in available else 'cached' if 'cached' in available else 'concept' if 'concept' in available else 'viva'
+            else:preferred='paper' if paper else 'guided_cached' if 'guided_cached' in available else 'guided' if 'guided' in available else 'viva'
             self.mode_combo.setCurrentIndex(max(0,self.mode_combo.findData(preferred)))
         except (AmigoServiceError,OSError) as exc:
             self._source_error=str(exc);self.source_summary.setText(str(exc))
@@ -132,7 +148,9 @@ class PracticeSetupDialog(QDialog):
             'topics':'Questions target concepts named in this source. Answers use the built-in reviewed OS reference pack, with explanations and reference links. They are not invented quotations from your PDF.',
             'paper':'Practise the actual complete questions from your source, including tables or numerical givens. Type an answer and self-review. The app does not invent a worked answer or an automatic mark.',
             'viva':'Answer a topic-focused question aloud or in writing, then reveal answer points or the source context and self-review. Reviewed background points are labelled separately from PDF content.',
-            'cached':'Instant reuse of questions that passed source and ambiguity checks. Answer positions are shuffled. Changes to your notes require new preparation.',
+            'guided':'One AI request prepares short-answer questions from selected passages. Answer, reveal the source and self-review. This avoids per-question model grading and extra verification requests.',
+            'guided_cached':'Continue questions already prepared from this source. This reuses saved questions; it does not generate new ones.',
+            'cached':'An older saved multiple-choice set. This reuses questions rather than creating fresh questions.',
             'concept':'Prepare up to three questions with your local model, then review them in a separate pass with a hidden answer key. Questions with overlapping choices are retried once. Accepted questions are saved for instant reuse. AI review can still miss mistakes.'}
         self.description.setText(descriptions.get(mode,self._source_error))
 
@@ -153,6 +171,18 @@ def _run_practice(database,parent=None,*,knowledge=None,topic_id=None,selected=N
     try:
         kind,record_id=setup.source_combo.currentData();source=service.source(kind,record_id,topic_id)
         mode=setup.mode_combo.currentData();count=setup.count_combo.currentData();focus=setup.focus_combo.currentData() if setup.focus_combo.isEnabled() else None
+        if mode in {'guided','guided_cached'}:
+            session=StudyCardsService(database).cached(source,count) if mode=='guided_cached' else None
+            if session is None:
+                generation=GenerationDialog(service,source,parent,guided=True,count=count)
+                if generation.exec()!=QDialog.DialogCode.Accepted:
+                    if generation.error:QMessageBox.information(parent,'Study preparation',generation.error)
+                    return None
+                session=generation.quiz
+            dialog=VivaPracticeDialog(session,parent)
+            if dialog.exec()!=QDialog.DialogCode.Accepted:return None
+            result=service.save_viva(session,dialog.responses())
+            QMessageBox.information(parent,'Study self-review saved',result['summary']);return source['topic_id']
         if mode in {'viva','paper'}:
             session=service.paper(source,count,focus) if mode=='paper' else service.viva(source,count,focus);dialog=VivaPracticeDialog(session,parent)
             if dialog.exec()!=QDialog.DialogCode.Accepted:return None
@@ -181,7 +211,7 @@ def evidence_title(row):
     try:date=datetime.fromisoformat(row['created_at']).astimezone().strftime('%d %b · %H:%M')
     except (ValueError,TypeError):date=str(row['created_at'])[:16]
     score=f" · {round(row['score']*100)}%" if row.get('score') is not None else ''
-    kind='Exam self-review' if row['summary'].startswith('Exam practice self-review:') else 'Viva self-review' if row['summary'].startswith('Viva self-review:') else row['evidence_type'].replace('_',' ').title()
+    kind='Guided study self-review' if row['summary'].startswith('Guided study self-review:') else 'Exam self-review' if row['summary'].startswith('Exam practice self-review:') else 'Viva self-review' if row['summary'].startswith('Viva self-review:') else row['evidence_type'].replace('_',' ').title()
     return f"{date} · {kind}{score}\n{row['summary'][:110]}"
 
 

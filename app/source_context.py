@@ -25,15 +25,15 @@ def clean(value):
 
 def question_units(chunks):
     """Keep original multi-line question stems, numerical givens and page references."""
-    units=[];current=[];solution=[];refs=[];seen=set();headings=[];in_solution=False;last_path=None
+    units=[];current=[];solution=[];refs=[];seen=set();headings=[];in_solution=False;last_path=None;marked_unit=False
     def finish():
-        nonlocal current,solution,refs,in_solution
+        nonlocal current,solution,refs,in_solution,marked_unit
         if current:
-            text=clean(' '.join(current));key=text.casefold()
-            if len(text.split())>=4 and key not in seen:
+            text='\n'.join(current).strip();key=clean(text).casefold()
+            if 4<=len(text.split())<=260 and len(text)<=2200 and key not in seen:
                 seen.add(key);units.append({'question':text,'source_ref':' · '.join(dict.fromkeys(refs)),
                                            'section':' · '.join(headings[-2:]),'solution':clean(' '.join(solution))})
-        current=[];solution=[];refs=[];in_solution=False
+        current=[];solution=[];refs=[];in_solution=False;marked_unit=False
     for chunk in chunks:
         path=chunk.get('note_id') or chunk.get('material_id') or chunk.get('source_path') or chunk.get('reference','')
         if last_path is not None and path!=last_path:finish();headings=[]
@@ -44,7 +44,9 @@ def question_units(chunks):
         text=re.sub(r'\s+(?=(?:[a-z]\)|Q\d+[.])\s*(?:Apply|Define|Explain|Identify|List|Write|Describe|Distinguish))','\n',text)
         for raw in text.splitlines():
             line=clean(raw)
-            if not line:continue
+            if not line:
+                if current and not in_solution and re.search(r'[.?]$',current[-1]) and not headings and not marked_unit:finish()
+                continue
             if HEADER.fullmatch(line):
                 if not line.casefold().startswith('page'):
                     finish();headings=[line]
@@ -54,15 +56,23 @@ def question_units(chunks):
                 in_solution=True
                 if solution_match.group(1):solution.append(solution_match.group(1))
                 continue
+            if re.match(r'^(?:syntax|uses|example|ex|output|bit fields?|accessing structure elements|type def)\s*:',line,re.I):
+                finish();continue
             marked=bool(PREFIX.match(line))
             stripped=PREFIX.sub('',line).strip()
             # Subject labels such as "Shell script:" belong to the question, not an answer.
             start_text=re.sub(r'^(?:shell script|c program)\s*:\s*','',stripped,flags=re.I)
             if in_solution and not marked:
                 solution.append(line);refs.append(reference);continue
+            if re.match(r'^(?:compare|compared)\s+(?:to|with)\b',start_text,re.I):
+                finish();continue
             if START.match(start_text):
-                finish();current=[stripped];refs=[reference]
+                finish();current=[stripped];refs=[reference];marked_unit=marked
             elif current:
+                if (not marked and re.match(r'^[A-Za-z][A-Za-z /&-]{2,55}:$',line)) or sum(len(v) for v in current)+len(line)>2200:
+                    # Oversized units are discarded, never presented as clipped questions.
+                    if sum(len(v) for v in current)+len(line)>2200:current=[]
+                    finish();continue
                 current.append(line);refs.append(reference)
     finish()
     return units

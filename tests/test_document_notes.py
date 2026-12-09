@@ -178,7 +178,7 @@ class DocumentNoteTests(DocumentFixture,unittest.TestCase):
         upgraded=SqliteDatabase(oldpath,copy_legacy=False)
         self.assertEqual('Preserved goal',GoalService(upgraded).get_goal(goal['id'])['title'])
         with upgraded.connection() as connection:
-            self.assertEqual(11,connection.execute('PRAGMA user_version').fetchone()[0])
+            self.assertEqual(12,connection.execute('PRAGMA user_version').fetchone()[0])
             self.assertEqual('Keep my chat',connection.execute('SELECT content FROM messages').fetchone()[0])
             self.assertEqual(0,connection.execute('SELECT COUNT(*) FROM document_notes').fetchone()[0])
 

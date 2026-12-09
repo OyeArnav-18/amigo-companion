@@ -115,7 +115,7 @@ class PracticeServiceTests(Fixture,unittest.TestCase):
             store=ConversationStore(oldpath);store.add_message('user','Preserve my notes chat')
         new=SqliteDatabase(oldpath,copy_legacy=False)
         with new.connection() as connection:
-            self.assertEqual(11,connection.execute('PRAGMA user_version').fetchone()[0])
+            self.assertEqual(12,connection.execute('PRAGMA user_version').fetchone()[0])
             self.assertEqual('Preserve my notes chat',connection.execute('SELECT content FROM messages').fetchone()[0])
             self.assertEqual('Preserve this goal',connection.execute('SELECT title FROM goals').fetchone()[0])
 

@@ -166,7 +166,7 @@ class LearningPathTests(PathFixture,unittest.TestCase):
         new_db=SqliteDatabase(path,copy_legacy=False)
         self.assertEqual('Preserved goal',GoalService(new_db).get_goal(goal['id'])['title'])
         with new_db.connection() as connection:
-            self.assertEqual(11,connection.execute('PRAGMA user_version').fetchone()[0])
+            self.assertEqual(12,connection.execute('PRAGMA user_version').fetchone()[0])
             self.assertEqual('Preserve this conversation',connection.execute('SELECT content FROM messages').fetchone()[0])
 
 class LearningPathUiTests(PathFixture,unittest.TestCase):

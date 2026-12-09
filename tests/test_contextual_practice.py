@@ -126,7 +126,7 @@ class ContextPracticeTests(unittest.TestCase):
     def test_default_is_contextual_concepts_and_changing_source_recomputes_options(self):
         biology=self.knowledge.save_note('Biology exam prompts','OS','Explain the stages of mitosis. Define the role of a spindle.')
         dialog=PracticeSetupDialog(self.service,self.note['topic_id'],('note',self.note['id']))
-        self.assertEqual('topics',dialog.mode_combo.currentData());self.assertGreater(dialog.focus_combo.count(),4)
+        self.assertEqual('paper',dialog.mode_combo.currentData());self.assertGreater(dialog.focus_combo.count(),4)
         self.assertEqual(-1,dialog.mode_combo.findData('facts'));self.assertEqual(-1,dialog.mode_combo.findData('recall'))
         for index in range(dialog.source_combo.count()):
             if dialog.source_combo.itemData(index)==('note',biology['id']):dialog.source_combo.setCurrentIndex(index);break

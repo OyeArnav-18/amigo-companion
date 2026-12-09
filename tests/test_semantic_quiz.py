@@ -132,7 +132,7 @@ class SemanticQuizUiTests(Fixture,unittest.TestCase):
     def test_old_sentence_generators_are_absent_and_cached_mode_is_source_bound(self):
         dialog=PracticeSetupDialog(self.service,self.topic,('note',self.note['id']))
         modes=[dialog.mode_combo.itemData(i) for i in range(dialog.mode_combo.count())]
-        self.assertNotIn('facts',modes);self.assertNotIn('recall',modes);self.assertEqual('concept',dialog.mode_combo.currentData())
+        self.assertNotIn('facts',modes);self.assertNotIn('recall',modes);self.assertEqual('guided',dialog.mode_combo.currentData())
         dialog.deleteLater();self.app.processEvents()
     def test_title_does_not_expand_question_window(self):
         from app.assessment_ui import QuizTakeDialog

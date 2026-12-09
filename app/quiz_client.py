@@ -7,12 +7,13 @@ from .domain import AmigoServiceError
 
 
 class OllamaQuizClient:
-    def __init__(self,cancelled=lambda:False):self.cancelled=cancelled;self.response=None;self.model=OLLAMA_PRACTICE_MODEL
+    def __init__(self,cancelled=lambda:False,*,max_tokens=1200,include_schema=True):
+        self.cancelled=cancelled;self.response=None;self.model=OLLAMA_PRACTICE_MODEL;self.max_tokens=max_tokens;self.include_schema=include_schema
     def __call__(self,schema,system,user):
         if self.cancelled():return {}
         payload={'model':self.model,'think':False,'keep_alive':'2m','stream':True,'format':schema,
-                 'messages':[{'role':'system','content':system},{'role':'user','content':user+'\nOutput schema: '+json.dumps(schema)}],
-                 'options':{'temperature':0,'num_ctx':OLLAMA_NUM_CTX,'num_predict':1200}}
+                 'messages':[{'role':'system','content':system},{'role':'user','content':user+('\nOutput schema: '+json.dumps(schema) if self.include_schema else '')}],
+                 'options':{'temperature':0,'num_ctx':OLLAMA_NUM_CTX,'num_predict':self.max_tokens}}
         started=time.monotonic();parts=[];size=0;done=False
         try:
             with requests.post(OLLAMA_BASE_URL+'/api/chat',json=payload,stream=True,timeout=(5,180)) as response:

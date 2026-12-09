@@ -137,10 +137,6 @@ class PracticeService:
             seen.add(sentence.casefold());chunk=source['chunks'][source_index-1]
             prompt='Explain this idea in your own words. How does it connect to what you have studied?'
             focus_text=sentence
-            relation=re.match(r'(.{4,100}?)\s+(is|are|describes|measures|means|has|have|consists of)\s+(.+)',sentence,re.I)
-            if relation:
-                subject=relation.group(1);focus_text=''
-                prompt=f'How would you explain {subject[0].lower()+subject[1:]} in your own words?'
             items.append({'question':prompt,'focus':focus_text,'support_quote':sentence,'source_ref':chunk['reference'],
                           'support_label':'Compare your explanation with this source passage.'})
         if not items:raise AmigoServiceError('Add a few clear sentences to your notes before starting viva practice.')
@@ -156,7 +152,7 @@ class PracticeService:
             clean.append({'answer':str(response.get('answer') or '')[:6000],'rating':response['rating']})
         attempt_id=str(uuid.uuid4());timestamp=_now()
         confident=sum(r['rating']=='can_explain' for r in clean);practice=sum(r['rating']=='needs_practice' for r in clean)
-        label="Exam practice" if session.get("practice_mode")=="paper" else "Viva"
+        label="Exam practice" if session.get("practice_mode")=="paper" else "Guided study" if session.get("practice_mode")=="guided" else "Viva"
         summary=f"{label} self-review: {confident} can explain, {practice} need practice, {len(clean)-confident-practice} skipped. Self-assessed; no automatic mark."
         with self.db.connection() as connection:
             connection.execute('''INSERT INTO viva_practice_attempts(id,topic_id,source_kind,source_id,title,questions_json,responses_json,created_at)
