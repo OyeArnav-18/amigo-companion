@@ -30,4 +30,3 @@ class NoteListDelegate(QStyledItemDelegate):
             if not selected:painter.setPen(opt.palette.color(QPalette.ColorRole.PlaceholderText))
             painter.drawText(rect.left(),rect.bottom()-2,opt.fontMetrics.elidedText(lines[1],Qt.TextElideMode.ElideRight,rect.width()))
         painter.restore()
-
