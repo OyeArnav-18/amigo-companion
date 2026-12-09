@@ -51,6 +51,9 @@ class ChoiceButton(QPushButton):
         self.setProperty('feedback',value);self.style().unpolish(self);self.style().polish(self);self.update()
 
 
+from .document_widgets import ElidedDocumentLabel
+
+
 class QuizTakeDialog(QDialog):
     def __init__(self,quiz,parent=None):
         super().__init__(parent);self.quiz=quiz;self.quiz_result=None;self.current=0;self.reviewing=False
@@ -58,10 +61,10 @@ class QuizTakeDialog(QDialog):
         screen=self.screen().availableGeometry();self.resize(min(760,screen.width()-48),min(690,screen.height()-48))
         self._groups=[];self.checked=[False]*len(quiz['questions'])
         layout=QVBoxLayout(self);layout.setContentsMargins(22,18,22,18);layout.setSpacing(12)
-        layout.addWidget(label(quiz['title'],'practiceTitle'))
+        self.source_title=ElidedDocumentLabel();self.source_title.setObjectName('practiceTitle');self.source_title.setText(quiz['title']);self.source_title.setFixedHeight(40);layout.addWidget(self.source_title)
         kind=quiz.get('practice_kind') or (quiz['questions'][0].get('practice_kind') if quiz['questions'] else '')
         layout.addWidget(label('Source recall · practise the wording in your notes. This does not measure understanding.' if kind=='source_recall' else
-                               ('Topic-matched OS concepts · answer explanations use reviewed background references, not invented PDF quotes.' if kind=='reviewed_topic' else 'Source quiz · questions and answer keys come from stated note facts. Each question is worth one point.' if kind=='source_facts' else 'AI concept check · review the supporting quote and reasoning. Each question is worth one point.' if kind=='concept_grounded' else 'Choose one answer, check it, then continue. Each question is worth one point.'),'practiceMuted'))
+                               ('Topic-matched OS concepts · answer explanations use reviewed background references, not invented PDF quotes.' if kind=='reviewed_topic' else 'Source quiz · questions and answer keys come from stated note facts. Each question is worth one point.' if kind=='source_facts' else 'Source practice · check the cited passage if an answer seems wrong. Each question is worth one point.' if kind=='source_reviewed' else 'AI concept check · review the supporting quote and reasoning. Each question is worth one point.' if kind=='concept_grounded' else 'Choose one answer, check it, then continue. Each question is worth one point.'),'practiceMuted'))
         self.progress_label=label();layout.addWidget(self.progress_label)
         self.progress=QProgressBar();self.progress.setObjectName('practiceProgress');self.progress.setTextVisible(False)
         self.progress.setRange(0,len(quiz['questions']));layout.addWidget(self.progress)
@@ -98,6 +101,9 @@ class QuizTakeDialog(QDialog):
         self.progress_label.setText(f"{'Review' if self.reviewing else 'Question'} {self.current+1} of {total} · {sum(self.checked)} checked")
         self.progress.setValue(sum(self.checked));self.previous_button.setEnabled(self.current>0)
         checked=self.checked[self.current];question=self.quiz['questions'][self.current];group=self._groups[self.current]
+        if question.get('practice_kind')=='source_reviewed':
+            self.source_button.setText('Show supporting passage')
+            self.sources_label.setText(question.get('source_reference','')+'\n\n'+question.get('support_quote',''))
         for button in group.buttons():
             button.setEnabled(not checked and not self.reviewing)
             key=group.id(button)

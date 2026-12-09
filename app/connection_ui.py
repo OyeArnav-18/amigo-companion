@@ -3,7 +3,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QComboBox, QDialog, QLabel, QPushButton, QVBoxLayout
 import requests
 
-from .config import OLLAMA_BASE_URL, OLLAMA_MODEL, PROJECT_ROOT
+from .config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_PRACTICE_MODEL, PROJECT_ROOT
 
 
 class ConnectionCheck(QThread):
@@ -15,7 +15,7 @@ class ConnectionCheck(QThread):
             response.raise_for_status()
             models = [item["name"] for item in response.json().get("models", [])
                       if isinstance(item, dict) and isinstance(item.get("name"), str)]
-            message = (f"Connected. Current model: {OLLAMA_MODEL}" if OLLAMA_MODEL in models
+            message = (f"Connected. Chat model: {OLLAMA_MODEL}" if OLLAMA_MODEL in models
                        else "Ollama is running. Select an installed model below.")
             if not models:
                 message = "Ollama is running. Download a model in Ollama, then check again."
@@ -34,12 +34,13 @@ class ConnectionDialog(QDialog):
         title.setStyleSheet("font-size: 16pt; font-weight: 600; color: #253D39")
         layout.addWidget(title)
         layout.addWidget(QLabel(f"Ollama address: {OLLAMA_BASE_URL}"))
+        layout.addWidget(QLabel(f"Quiz model: {OLLAMA_PRACTICE_MODEL}"))
         self.status = QLabel("Checking local AI…")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.models = QComboBox()
         layout.addWidget(self.models)
-        self.save = QPushButton("Use selected model after restarting AMIGO")
+        self.save = QPushButton("Use selected chat model after restarting")
         self.save.clicked.connect(self.save_model)
         self.save.setEnabled(False)
         layout.addWidget(self.save)
@@ -80,7 +81,7 @@ class ConnectionDialog(QDialog):
         except OSError as exc:
             self.status.setText(f"Could not save the setting: {exc}")
             return
-        self.status.setText(f"Saved {model}. Restart AMIGO to use it for chat and quizzes.")
+        self.status.setText(f"Saved {model}. Restart AMIGO to apply the chat model. Source quizzes use the quiz model shown above.")
 
     def closeEvent(self, event) -> None:
         if self.worker is not None and self.worker.isRunning():

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStackedWidget,
+    QSplitter,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -37,6 +38,7 @@ from .services import ActivityService, GoalService, KnowledgeLinkService, Progre
 from .features import ProjectService
 from .knowledge import KnowledgeService
 from .document_notes_ui import DocumentNotesMixin
+from .document_widgets import NoteListDelegate
 from .storage import SqliteDatabase
 from .theme import PRODUCT_STYLE
 
@@ -725,10 +727,10 @@ class KnowledgeLibraryPanel(DocumentNotesMixin, QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
         root.setSpacing(10)
-        intro = QLabel("Knowledge · your notes and reading")
+        intro = QLabel("Knowledge")
         intro.setObjectName("pageTitle")
         root.addWidget(intro)
-        help_text = QLabel("Add PDF notes for an event or programme, write notes, and ask questions with their context. Sources stay on this device.")
+        help_text = QLabel("Your PDFs and written notes, stored locally. Select a document to read, ask or practise.")
         help_text.setObjectName("pageDescription")
         help_text.setWordWrap(True)
         root.addWidget(help_text)
@@ -769,6 +771,9 @@ class KnowledgeLibraryPanel(DocumentNotesMixin, QWidget):
         notes_layout.setContentsMargins(4, 6, 4, 4)
         note_list_panel = QVBoxLayout()
         self.note_list = QListWidget()
+        self.note_list.setMinimumWidth(140)
+        self.note_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.note_list.setItemDelegate(NoteListDelegate(self.note_list))
         self.note_list.currentItemChanged.connect(self._load_selected_note)
         self.new_note_button = QPushButton("+ New note")
         self.new_note_button.setObjectName("primaryAction")
@@ -796,14 +801,24 @@ class KnowledgeLibraryPanel(DocumentNotesMixin, QWidget):
         note_actions.addWidget(self.save_note_button,1)
         note_actions.addWidget(self.practice_note_button)
         note_editor_panel.addLayout(note_actions)
-        notes_layout.addLayout(note_list_panel, 2)
+
         typed_note_page = QWidget()
         typed_note_page.setLayout(note_editor_panel)
         self.note_editor_stack = QStackedWidget()
         self.note_editor_stack.addWidget(typed_note_page)
         self._build_pdf_page()
         note_list_panel.addWidget(self.add_pdf_button)
-        notes_layout.addWidget(self.note_editor_stack, 4)
+        list_container = QWidget()
+        list_container.setLayout(note_list_panel)
+        self.notes_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.notes_splitter.setChildrenCollapsible(False)
+        self.notes_splitter.addWidget(list_container)
+        self.notes_splitter.addWidget(self.note_editor_stack)
+        self.notes_splitter.setStretchFactor(0,1)
+        self.notes_splitter.setStretchFactor(1,3)
+        self.notes_splitter.setSizes([190,520])
+        self.note_editor_stack.setMinimumWidth(240)
+        notes_layout.addWidget(self.notes_splitter, 1)
         self.tabs.addTab(notes_page, "Notes")
 
         materials_page = QWidget()

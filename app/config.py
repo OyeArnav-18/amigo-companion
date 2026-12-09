@@ -38,6 +38,7 @@ def _read_stage() -> int:
 STAGE = _read_stage()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+OLLAMA_PRACTICE_MODEL = os.getenv("OLLAMA_PRACTICE_MODEL", OLLAMA_MODEL).strip() or OLLAMA_MODEL
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m").strip() or "30m"
 
 def _read_positive_int(name: str, default: int, minimum: int = 256, maximum: int = 32768) -> int:

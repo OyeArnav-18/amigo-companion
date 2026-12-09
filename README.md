@@ -2,13 +2,17 @@
 
 This version builds on **Nidhi-p28/amigo**, commit `f214870`, preserving its goals, projects/study hubs, learning, knowledge indexing, calendar, profile, chat history and guarded file-management tools.
 
+## Source quizzes and a calmer notes reader
+
+Knowledge/Notes now gives the preview room to read, keeps long titles bounded and moves secondary controls under **More**. Select **Practise → Source quiz** to prepare up to three questions with a separate per-choice AI review. Accepted questions become **Saved source quiz · instant** for reuse; source edits require fresh preparation. The old sentence-rewriting instant quizzes are retired from the menus. See [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for research, checks and limits.
+
 ## Context-aware exam practice
 
 Practice now identifies question sheets before generating a quiz. An OS exam sheet can use **Topic concepts** with a selectable focus and sourced background answer keys, or **Original exam questions** for complete written prompts. Numerical givens are preserved. Generic “not stated” filler choices and clause fragments are rejected. Other subjects can use original-question/viva practice; explanatory notes support source-based quizzes. See [CONTEXTUAL_QUIZ_FIX.md](CONTEXTUAL_QUIZ_FIX.md).
 
 ## Interactive quizzes, viva and evidence
 
-Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Instant MCQs derive questions and keys from stated note facts; source recall and viva are also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. The experimental AI concept option rejects unsupported answer keys.
+Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or **Learning → Practice**. Source quizzes use local AI drafting, blind per-choice review and a bounded repair pass; accepted questions can be reused instantly. Viva is also available. Quizzes show one wrapped answer card at a time, immediate feedback, a clear score and a review page. Viva records your explanation and self-review without automatic marks. Ambiguous, unsupported or inconsistent keys are filtered, although AI review can still make mistakes.
 
 **Learning → Evidence** has readable summaries, **Open full history** with an adjustable detail reader, and older-record pagination. Practice and recommendations are separate tabs, giving evidence space to be read. See [INTERACTIVE_PRACTICE_UPDATE.md](INTERACTIVE_PRACTICE_UPDATE.md).
 
@@ -16,12 +20,12 @@ Start **Quiz / viva** from a selected saved note/PDF, its chat context strip, or
 
 In **Knowledge → Notes**, choose **+ Add PDF notes…**. Add a title, topic, event/programme label and optional background. Connect the notes to an existing goal, project, completed activity, event or study session if useful. AMIGO copies the original into `My Materials/PDF Notes/<label>/`, indexes selectable text locally, and lists it alongside typed notes. Identical PDFs reuse their registered copy.
 
-Select **Use in chat** to ask questions without repeating the filename, or **Summarise notes** for an excerpt-based overview. A visible **Using PDF notes** label shows the current source; **Clear** returns to general chat. PDF questions stay within that document, retain follow-up context and show page/source references. Opening that chat from History restores its selected PDF. See [PDF_NOTES_UPDATE.md](PDF_NOTES_UPDATE.md) for usage, limits and verification.
+Select **Ask** to ask questions without repeating the filename, or **More → Summarise notes** for an excerpt-based overview. A visible **Using PDF notes** label shows the current source; **Clear** returns to general chat. PDF questions stay within that document, retain follow-up context and show page/source references. Opening that chat from History restores its selected PDF. See [PDF_NOTES_UPDATE.md](PDF_NOTES_UPDATE.md) for usage, limits and verification.
 
 
 ## Guided learning path update
 
-Open **Learning path** from the compact popup, Goals or the ••• menu. A single flow connects your goal and ordered topics to original materials, editable notes, actual study, source-based checks and a reasoned next step. Quick source-recall checks are instant; deeper AI checks are optional and reject unsupported output. See [LEARNING_PATH_UPDATE.md](LEARNING_PATH_UPDATE.md).
+Open **Learning path** from the compact popup, Goals or the ••• menu. A single flow connects your goal and ordered topics to original materials, editable notes, actual study, source-based checks and a reasoned next step. Prepare a source quiz with AI review, then reuse its accepted questions instantly. Earlier recall results remain in history. See [LEARNING_PATH_UPDATE.md](LEARNING_PATH_UPDATE.md).
 
 ## Context and cleanup update
 
@@ -45,7 +49,7 @@ The light palette explicitly covers active, inactive and disabled controls so Wi
 
 ## Local setup for this desktop
 
-The current machine uses a CPU-only official portable Ollama installation in `D:/AMIGO-Runtime/Ollama`, with models in `D:/AMIGO-Runtime/Models`. This avoids filling C:. The selected model is `qwen3.5:2b`. These machine-specific paths belong only in `.env`, which is excluded from source archives.
+The current machine uses a CPU-only official portable Ollama installation in `D:/AMIGO-Runtime/Ollama`, with models in `D:/AMIGO-Runtime/Models`. This avoids filling C:. Everyday chat uses `qwen3.5:2b`; source quiz drafting/review can use a separate `OLLAMA_PRACTICE_MODEL` (this desktop now uses `qwen3.5:4b`). These machine-specific paths belong only in `.env`, which is excluded from source archives.
 
 Optional `.env` entries `AMIGO_OLLAMA_EXECUTABLE` and `AMIGO_OLLAMA_MODELS` let AMIGO start that explicit local installation when needed. Without them, start the normal Ollama app yourself. Ollama startup and checks run in a background worker.
 

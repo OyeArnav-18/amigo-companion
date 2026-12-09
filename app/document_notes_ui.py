@@ -3,9 +3,10 @@ from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (QDialog,QDialogButtonBox,QFileDialog,QFormLayout,QHBoxLayout,QLabel,QLineEdit,
-    QListWidgetItem,QMessageBox,QPlainTextEdit,QPushButton,QVBoxLayout,QWidget,QComboBox)
+    QListWidgetItem,QMessageBox,QPlainTextEdit,QPushButton,QVBoxLayout,QWidget,QComboBox,QMenu,QToolButton)
 from .document_notes import DocumentNotesService
 from .domain import AmigoServiceError
+from .document_widgets import ElidedDocumentLabel
 
 
 class PDFNoteDialog(QDialog):
@@ -64,25 +65,34 @@ class DocumentNotesMixin:
         self._document_id=None;self._pdf_worker=None;self._note_dirty=False;self._loading_note=False
         self.add_pdf_button=QPushButton('+ Add PDF notes…')
         self.add_pdf_button.setObjectName('primaryAction');self.add_pdf_button.clicked.connect(self._import_pdf)
-        self.pdf_page=QWidget();layout=QVBoxLayout(self.pdf_page);layout.setContentsMargins(0,0,0,0)
-        self.pdf_heading=QLabel();self.pdf_heading.setTextFormat(Qt.TextFormat.PlainText);self.pdf_heading.setObjectName('pageTitle');self.pdf_heading.setWordWrap(True)
-        self.pdf_context=QLabel();self.pdf_context.setTextFormat(Qt.TextFormat.PlainText);self.pdf_context.setWordWrap(True)
-        self.pdf_state=QLabel();self.pdf_state.setWordWrap(True);self.pdf_state.setObjectName('footnote')
-        self.pdf_preview=QPlainTextEdit();self.pdf_preview.setReadOnly(True)
-        self.pdf_preview.setPlaceholderText('Extracted text preview. Open the original PDF to see its complete layout.')
-        actions=QHBoxLayout()
+        self.pdf_page=QWidget();layout=QVBoxLayout(self.pdf_page);layout.setContentsMargins(0,0,0,0);layout.setSpacing(6)
+        self.pdf_heading=ElidedDocumentLabel();self.pdf_heading.setObjectName('documentTitle')
+        self.pdf_heading.setStyleSheet("font-family:'Segoe UI';font-size:13pt;font-weight:600;color:#253D39;")
+        self.pdf_heading.setFixedHeight(30)
+        self.pdf_context=ElidedDocumentLabel();self.pdf_context.setFixedHeight(22)
+        self.pdf_state=ElidedDocumentLabel();self.pdf_state.setObjectName('footnote');self.pdf_state.setFixedHeight(20)
+        self.pdf_preview=QPlainTextEdit();self.pdf_preview.setReadOnly(True);self.pdf_preview.setMinimumHeight(110)
+        self.pdf_preview.setPlaceholderText('Readable text preview. Open the PDF for its original layout.')
+        self.pdf_details=QPlainTextEdit();self.pdf_details.setReadOnly(True);self.pdf_details.setMaximumHeight(125);self.pdf_details.hide()
+        actions=QHBoxLayout();actions.setSpacing(5)
         self.open_pdf_button=QPushButton('Open PDF');self.open_pdf_button.clicked.connect(self._open_pdf)
-        self.edit_pdf_button=QPushButton('Edit context…');self.edit_pdf_button.clicked.connect(self._edit_pdf)
-        self.use_pdf_button=QPushButton('Use in chat');self.use_pdf_button.clicked.connect(lambda:self._ask_pdf(''))
-        self.ask_pdf_button=QPushButton('Summarise notes');self.ask_pdf_button.setObjectName('primaryAction')
-        self.ask_pdf_button.clicked.connect(lambda:self._ask_pdf('Summarise these PDF notes, including any important dates and actions supported by the excerpts.'))
-        for button in (self.open_pdf_button,self.edit_pdf_button,self.use_pdf_button,self.ask_pdf_button):actions.addWidget(button)
+        self.use_pdf_button=QPushButton('Ask');self.use_pdf_button.setToolTip('Use this PDF in chat');self.use_pdf_button.clicked.connect(lambda:self._ask_pdf(''))
+        self.practice_pdf_button=QPushButton('Practise');self.practice_pdf_button.setObjectName('primaryAction');self.practice_pdf_button.clicked.connect(self._practise_current_note)
+        self.edit_pdf_button=QPushButton('Edit context',self.pdf_page);self.edit_pdf_button.clicked.connect(self._edit_pdf);self.edit_pdf_button.hide()
+        self.ask_pdf_button=QPushButton('Summarise notes',self.pdf_page)
+        self.ask_pdf_button.clicked.connect(lambda:self._ask_pdf('Summarise these PDF notes, including any important dates and actions supported by the excerpts.'));self.ask_pdf_button.hide()
+        self.pdf_more_button=QToolButton();self.pdf_more_button.setText('More');self.pdf_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu=QMenu(self.pdf_more_button)
+        self.pdf_summary_action=menu.addAction('Summarise notes',self.ask_pdf_button.click)
+        menu.addAction('Edit title and context…',self.edit_pdf_button.click)
+        details_action=menu.addAction('Document details');details_action.setCheckable(True);details_action.toggled.connect(self.pdf_details.setVisible)
+        self.pdf_more_button.setMenu(menu)
+        for button in (self.open_pdf_button,self.use_pdf_button,self.practice_pdf_button):actions.addWidget(button,1)
+        actions.addWidget(self.pdf_more_button)
         for widget in (self.pdf_heading,self.pdf_context,self.pdf_state):layout.addWidget(widget)
-        layout.addWidget(self.pdf_preview,1);layout.addLayout(actions)
-        self.practice_pdf_button=QPushButton('Quiz / viva from this PDF…')
-        self.practice_pdf_button.setObjectName('secondaryAction')
-        self.practice_pdf_button.clicked.connect(self._practise_current_note)
-        layout.addWidget(self.practice_pdf_button)
+        layout.addWidget(self.pdf_details)
+        layout.addWidget(self.pdf_preview,1)
+        layout.addLayout(actions)
         self.note_editor_stack.addWidget(self.pdf_page)
 
     def _mark_note_dirty(self,*_):
@@ -103,7 +113,7 @@ class DocumentNotesMixin:
         rows=[(note['id'],f"{note['title']} · {note['topic_name']}",f"Knowledge/{note['relative_path']}") for note in self.knowledge.list_notes()]
         rows += [('pdf:'+note['id'],f"PDF · {note['title']}\n{note['collection_label']} · {note['topic_name']}",note['relative_path']) for note in self.documents.list_notes()]
         for record_id,title,path in rows:
-            item=QListWidgetItem(title);item.setData(Qt.ItemDataRole.UserRole,record_id);item.setToolTip(path)
+            item=QListWidgetItem(title);item.setData(Qt.ItemDataRole.UserRole,record_id);item.setToolTip(title+"\n"+path)
             self.note_list.addItem(item)
             if record_id==selected_id:selected=item
         if not rows:
@@ -174,11 +184,12 @@ class DocumentNotesMixin:
         self._document_id=document_id;self._note_id=None;self._note_dirty=False
         self.note_editor_stack.setCurrentWidget(self.pdf_page)
         self.pdf_heading.setText(document['title'])
-        self.pdf_context.setText(f"{document['collection_label']} · {document['topic_name']}\n"+
-            '\n'.join(value for value in (document['linked_context'],document['purpose']) if value))
+        self.pdf_context.setText(f"{document['collection_label']} · {document['topic_name']}")
+        self.pdf_details.setPlainText(document['title']+'\n'+document['relative_path']+'\n\n'+
+                                     '\n'.join(value for value in (document['linked_context'],document['purpose']) if value))
         ready=document['index_status']=='indexed'
-        self.pdf_state.setText(('Ready for questions · Text excerpt preview, not the complete PDF.\n' if ready else 'Saved · Text unavailable.\n')+
-                               str(document['relative_path']))
+        self.pdf_state.setText('Ready · extracted text preview' if ready else 'Saved · readable text unavailable')
+        self.pdf_summary_action.setEnabled(ready)
         self.pdf_preview.setPlainText(self.documents.preview(document_id))
         self.ask_pdf_button.setEnabled(ready);self.use_pdf_button.setEnabled(ready);self.practice_pdf_button.setEnabled(ready)
 

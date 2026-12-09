@@ -87,36 +87,16 @@ class LearningPanelActionTests(unittest.TestCase):
         dialog.deleteLater()
         self.application.processEvents()
 
-    def test_quiz_worker_requests_constrained_json_and_saves_the_response(self) -> None:
-        questions = [
-            {"question": prompt, "options": ["Cells", "Rocks", "Air", "Water"],
-             "answer_text": "Cells", "explanation": "Cells divide.",
-             "source_index": 1, "support_quote": "Cells divide."}
-            for prompt in ("Which things divide?", "What does the source describe?", "Which objects are mentioned?")
-        ]
-        response = Mock()
-        response.json.return_value = {"done_reason": "stop", "message": {"content": json.dumps({"questions": questions})}}
-        service = Mock()
-        service.quiz_source.return_value = {
-            "topic": {"name": "Cell division"},
-            "chunks": [{"source_path": "cell.md", "source_locator": "", "title": "Mitosis", "body": "Cells divide."}],
-        }
-        service.save_quiz.return_value = {"id": "quiz-1", "questions": questions}
-        created: list[dict] = []
-        failed: list[str] = []
-        worker = QuizGenerationWorker(None, "topic-1")
-        worker.created.connect(created.append)
-        worker.failed.connect(failed.append)
-
-        with patch("app.learning_ui.LearningService", return_value=service), patch(
-            "app.learning_ui.requests.post", return_value=response
-        ) as request:
+    def test_legacy_topic_worker_routes_through_reviewed_engine(self) -> None:
+        service=Mock();source={'kind':'topic','id':'topic-1','chunks':[]}
+        service.source.return_value=source
+        created=[];failed=[]
+        worker=QuizGenerationWorker(None,'topic-1');worker.created.connect(created.append);worker.failed.connect(failed.append)
+        with patch('app.practice.PracticeService',return_value=service),patch('app.semantic_quiz.prepare_questions',return_value=[{'reviewed':True}]) as prepare,patch('app.semantic_quiz.save_session',return_value={'id':'quiz-1'}) as save:
             worker.run()
-
-        self.assertEqual([], failed)
-        self.assertEqual("quiz-1", created[0]["id"])
-        self.assertEqual(QUIZ_RESPONSE_SCHEMA, request.call_args.kwargs["json"]["format"])
-        self.assertEqual(4, service.quiz_source.call_args.kwargs["limit"])
+        self.assertEqual([],failed);self.assertEqual('quiz-1',created[0]['id'])
+        service.source.assert_called_once_with('topic','topic-1');self.assertEqual(source,prepare.call_args.args[0])
+        self.assertEqual([{'reviewed':True}],save.call_args.args[2])
 
 
 if __name__ == "__main__":

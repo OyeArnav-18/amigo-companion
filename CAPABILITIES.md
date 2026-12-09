@@ -2,12 +2,27 @@
 
 This file is the source of truth for what Amigo's starter code supports. Update the stage status and change log as work is implemented and verified.
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
 
-## Latest delivery — contextual quiz correction
+## Latest delivery — source practice and readable notes
+
+- [x] Bounded long filenames, adjustable library/reader split, larger preview, compact actions and full metadata in More.
+- [x] Retire sentence-to-question instant generators from active practice menus.
+- [x] Stable option labels, code-safe comparisons, page-balanced evidence, per-question literal-choice review and one bounded repair pass.
+- [x] Save accepted questions for instant reuse; fingerprint/version invalidation and safe option shuffling.
+- [x] Shared source quiz engine across notes/PDFs, topics and guided learning steps; original exam/viva and OS references remain separate.
+- [x] Regression coverage for ambiguity, source isolation, caching, cancellation, answer mapping, real points and compact notes.
+- [ ] Human-grade reliability and comprehensive whole-document coverage remain future work. Same-model review is a filter, not a guarantee.
+
+Validation: 228 checks — 223 passed, 5 skipped. The larger local model was tested against the selected DSA material, with uncertain items rejected; five separately source-checked questions are available for instant reuse.
+
+See [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for the research and limitations.
+
+## Previous delivery — contextual quiz correction
+
 
 - [x] Distinguish question sheets, explanatory notes and labelled worked solutions before generation.
 - [x] Preserve complete original questions and numerical givens, with topic focus and full-source provenance.

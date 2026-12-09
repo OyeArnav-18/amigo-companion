@@ -260,7 +260,7 @@ class LearningService:
             if not isinstance(answer, int) or not 0 <= answer < len(options):
                 raise AmigoServiceError("A quiz answer key was invalid. No quiz was saved.")
             entry = {"question": prompt[:1000], "options": options, "answer_index": answer, "explanation": explanation[:1500]}
-            for key in ('practice_kind', 'support_quote', 'source_index', 'topic_key', 'topic_title', 'source_question', 'reference_url', 'generator_version'):
+            for key in ('practice_kind', 'support_quote', 'source_index', 'topic_key', 'topic_title', 'source_question', 'reference_url', 'generator_version', 'source_fingerprint', 'review_method', 'source_reference', 'concept', 'generation_model'):
                 if key in question: entry[key] = question[key]
             clean.append(entry)
         quiz_id, timestamp = str(uuid.uuid4()), _now()
@@ -298,7 +298,7 @@ class LearningService:
             score += int(answer == question["answer_index"])
         total, ratio = len(questions), score / max(1, len(questions))
         attempt_id, timestamp, evidence_id = str(uuid.uuid4()), _now(), str(uuid.uuid4())
-        recall = all(question.get('practice_kind') in {'source_recall','source_facts','reviewed_topic'} for question in questions)
+        recall = all(question.get('practice_kind') in {'source_recall','source_facts','reviewed_topic','source_reviewed'} for question in questions)
         label = ('Source recall' if all(question.get('practice_kind') == 'source_recall' for question in questions) else 'Topic concept quiz' if all(question.get('practice_kind')=='reviewed_topic' for question in questions) else 'Source quiz') if recall else 'Quiz result'
         summary = f"{label}: {score}/{total} correct ({round(ratio * 100)}%)."
         with self.db.connection() as connection:

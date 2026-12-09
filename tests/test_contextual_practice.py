@@ -160,7 +160,7 @@ class ContextPracticeTests(unittest.TestCase):
         self.assertTrue(all(q['reference_url'] for q in saved))
     def test_source_only_ai_cannot_invent_answers_for_question_sheet(self):
         worker=PracticeGenerationWorker(self.service,self.source);errors=[];worker.failed.connect(errors.append)
-        with patch('app.practice_ui.requests.post') as network:worker.run()
+        with patch('app.quiz_client.requests.post') as network:worker.run()
         network.assert_not_called();self.assertTrue(errors)
     def test_viva_is_about_selected_topic_with_background_provenance(self):
         viva=self.service.viva(self.source,3,focus='banker')

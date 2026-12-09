@@ -231,18 +231,16 @@ class PathModelWorkerTests(PathFixture,unittest.TestCase):
                 yield json.dumps({'message':{'content':content[len(content)//2:]},'done':True,'done_reason':reason}).encode()
         return Response()
 
-    def test_generated_quiz_uses_step_sources_and_persists_after_complete_response(self):
-        import json
+    def test_generated_quiz_uses_step_sources_and_reviewed_engine(self):
         self.attach()
         worker=PathAIWorker(self.service,self.step,'quiz');results=[];errors=[]
         worker.ready.connect(results.append);worker.failed.connect(errors.append)
-        with patch('app.learning_path_ui.requests.post',return_value=self.response(json.dumps({'questions':MODEL_QUESTIONS}))) as post:
+        with patch('app.learning_path_ui.prepare_questions',return_value=QUESTIONS) as prepare:
             worker.run()
         self.assertEqual([],errors);self.assertEqual(1,len(results))
-        request=post.call_args.kwargs['json']
-        self.assertTrue(request['stream'])
-        self.assertEqual(3,request['format']['properties']['questions']['minItems'])
-        self.assertIn('rate of change',request['messages'][1]['content'])
+        source=prepare.call_args.args[0]
+        self.assertEqual('step',source['kind']);self.assertEqual(self.step,source['id'])
+        self.assertIn('rate of change',str(source['chunks']))
         self.assertTrue(self.service.snapshot(self.step)['quiz'])
         self.assertIsNone(self.service.snapshot(self.step)['attempt'])
 

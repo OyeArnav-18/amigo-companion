@@ -52,7 +52,7 @@ class PracticeServiceTests(Fixture,unittest.TestCase):
         self.assertIn('Source recall',self.learning.evidence(self.topic)[0]['summary'])
 
     def test_instant_mcq_derives_correct_keys_without_a_model(self):
-        with patch('app.practice_ui.requests.post',side_effect=AssertionError('No model needed')):
+        with patch('app.quiz_client.requests.post',side_effect=AssertionError('No model needed')):
             quiz=self.service.facts(self.source,5)
         self.assertEqual(5,len(quiz['questions']))
         self.assertTrue(all('___' not in item['question'] for item in quiz['questions']))
@@ -125,24 +125,15 @@ class PracticeWorkerTests(Fixture,unittest.TestCase):
         result=Mock();result.__enter__=Mock(return_value=result);result.__exit__=Mock(return_value=False)
         result.iter_lines.return_value=[json.dumps({'done':True,'done_reason':'stop','message':{'content':json.dumps({'questions':questions})}}).encode()]
         return result
-    def test_model_answer_indices_are_derived_from_source_text_not_guessed_numbers(self):
-        questions=copy.deepcopy(QUESTIONS)
-        for item in questions:
-            item['answer_index']=3
-            item['explanation']='An invented explanation containing 999.'
-        worker=PracticeGenerationWorker(self.service,self.source);created=[];errors=[];worker.created.connect(created.append);worker.failed.connect(errors.append)
-        with patch('app.practice_ui.requests.post',return_value=self.response(questions)):worker.run()
-        self.assertEqual([],errors);self.assertEqual([0,0,1],[q['answer_index'] for q in created[0]['questions']])
-        self.assertNotIn('999',str(created[0]));self.assertIn('A derivative describes rate of change.',created[0]['questions'][0]['explanation'])
     def test_unsupported_model_answer_is_refused_without_saving(self):
         questions=copy.deepcopy(QUESTIONS);questions[0]['support_quote']='A derivative opens a folder.'
         worker=PracticeGenerationWorker(self.service,self.source);created=[];errors=[];worker.created.connect(created.append);worker.failed.connect(errors.append)
-        with patch('app.practice_ui.requests.post',return_value=self.response(questions)):worker.run()
+        with patch('app.quiz_client.requests.post',return_value=self.response(questions)):worker.run()
         self.assertEqual([],created);self.assertTrue(errors)
         with self.db.connection() as connection:self.assertEqual(0,connection.execute('SELECT COUNT(*) FROM learning_quizzes').fetchone()[0])
     def test_cancelled_generation_does_not_start_network_or_save(self):
         worker=PracticeGenerationWorker(self.service,self.source);worker.stop()
-        with patch('app.practice_ui.requests.post') as request:worker.run()
+        with patch('app.quiz_client.requests.post') as request:worker.run()
         request.assert_not_called()
 
 

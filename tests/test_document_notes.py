@@ -222,6 +222,19 @@ class DocumentNoteUiTests(DocumentFixture,unittest.TestCase):
         self.assertIn('unavailable',panel.pdf_state.text().lower())
         panel.deleteLater();self.app.processEvents()
 
+    def test_long_pdf_title_leaves_room_for_preview_and_compact_actions(self):
+        title=('UNIT I Structures Unions Data Structures and Algorithms '*4)[:195]
+        doc=self.service.import_pdf(self.source,title=title,collection='Semester',topic_name='Data structures')
+        panel=self.panel();panel._refresh_notes('pdf:'+doc['id']);panel.tabs.setCurrentIndex(1)
+        panel.resize(650,450);panel.show();self.app.processEvents()
+        self.assertEqual(30,panel.pdf_heading.height());self.assertEqual(title,panel.pdf_heading.toolTip())
+        self.assertGreaterEqual(panel.pdf_preview.height(),110)
+        self.assertEqual(0,panel.note_list.horizontalScrollBar().maximum())
+        self.assertTrue(panel.pdf_details.isHidden());self.assertTrue(panel.ask_pdf_button.isHidden())
+        self.assertTrue(panel.pdf_more_button.isVisible());self.assertTrue(panel.practice_pdf_button.isVisible())
+        self.assertLess(panel.practice_pdf_button.mapTo(panel,panel.practice_pdf_button.rect().bottomRight()).y(),panel.height())
+        panel.close();panel.deleteLater();self.app.processEvents()
+
 
 class DocumentChatWindowTests(DocumentFixture,unittest.TestCase):
     @classmethod
