@@ -8,6 +8,10 @@ Ask **“What have I learned so far?”** to see your saved materials, recorded 
 
 The recommended **AI study session** creates six short-answer questions in one request. Answer, reveal the source and self-review; preparing questions does not create a score or learning evidence. The actual DSA trial returned six questions in 95.4 seconds. Multiple-choice AI checks remain an optional slower mode. **Continue prepared study session** reopens an existing bank. See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md).
 
+## Lab demonstration and clearer screens
+
+Study Hubs now offer Open selected, Connect and More; PDFs open directly in Notes. Goals separate Plan, Sources, Activity and History. **Focus workspace** temporarily hides chat without losing its draft. File commands still work while a PDF is selected. **More options → Scan a folder…** scans a chosen folder before the usual cleanup review. See [LAB_DEMO.md](LAB_DEMO.md) for the prepared DSA study session and sample-file cleanup walkthrough.
+
 ## Source quizzes and a calmer notes reader
 
 Knowledge/Notes gives the preview room to read, keeps long titles bounded and moves secondary controls under **More**. **Practise → AI study session** is the recommended short-answer flow. **Multiple-choice AI check** is an optional slower flow with detailed review. **Continue prepared study session** reopens already generated questions; older saved MCQ sets are labelled separately. See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md) for the current default and [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for MCQ validation details.

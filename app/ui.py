@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStyle,
     QSystemTrayIcon, QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
-    QStackedWidget,
+    QStackedWidget, QFileDialog,
 )
 
 from .agent import HISTORY_LIMIT, AgentCancelled, DesktopAgent, AgentError
@@ -283,6 +283,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowCloseButtonHint
         )
         self._expanded = False
+        self._workspace_focused = False
         self.setMinimumSize(340, 300)
         self.setStyleSheet(APP_STYLE)
 
@@ -424,7 +425,7 @@ class MainWindow(QMainWindow):
         more_menu = QMenu(self.more_button)
         for label, callback in (("New chat", self.new_conversation), ("Chat history", self.open_history),
                                 ("Search", self.open_search), ("Profile", self.open_profile),
-                                ("Help", self.open_help), ("Learning path", self.open_learning_path), ("Scan Downloads / cleanup", self.start_cleanup), ("Pause/resume wake listening", self.toggle_wake_word),
+                                ("Help", self.open_help), ("Learning path", self.open_learning_path), ("Scan Downloads / cleanup", self.start_cleanup), ("Scan a folder…", self.choose_cleanup_folder), ("Pause/resume wake listening", self.toggle_wake_word),
                                 ("Local AI connection…", self.open_connection)):
             more_menu.addAction(label, callback)
         self.more_button.setMenu(more_menu)
@@ -454,6 +455,11 @@ class MainWindow(QMainWindow):
         self.stage_label = QLabel("LOCAL" if STAGE == 1 else ("DESKTOP" if STAGE == 2 else "LOCAL + WEB"))
         self.stage_label.setObjectName("stageTag")
         status_row.addWidget(self.status_label, 1)
+        self.focus_workspace_button = QPushButton("Focus workspace")
+        self.focus_workspace_button.setObjectName("utilityButton")
+        self.focus_workspace_button.setToolTip("Give the current page the full width; show chat again at any time")
+        self.focus_workspace_button.clicked.connect(lambda: self.set_workspace_focus(not self._workspace_focused))
+        status_row.addWidget(self.focus_workspace_button)
         self.listening_indicator = ListeningIndicator()
         self.listening_indicator.setToolTip("Microphone activity · local wake-word detection")
         status_row.addWidget(self.listening_indicator)
@@ -483,6 +489,7 @@ class MainWindow(QMainWindow):
         self.goals_panel = GoalManagerPanel(self.store.database, workspace_frame)
         self.goals_panel.learningPathRequested.connect(self.open_learning_path)
         self.projects_panel = ProjectsPanel(self.store.database, workspace_frame)
+        self.projects_panel.openRequested.connect(self._open_search_result)
         self.learning_panel = LearningPanel(self.store.database, workspace_frame)
         self.knowledge_panel = KnowledgeLibraryPanel(self.store.database, workspace_frame)
         self.calendar_panel = CalendarPanel(self.store.database, workspace_frame)
@@ -506,9 +513,10 @@ class MainWindow(QMainWindow):
         self.glance_panel = GlancePanel(self.store.database)
         self.glance_panel.pageRequested.connect(self._open_glance_page)
         main_layout.addWidget(self.glance_panel)
-        main_layout.addWidget(workspace_frame, 6)
+        main_layout.addWidget(workspace_frame, 7)
 
         chat_frame = QFrame()
+        self.chat_frame = chat_frame
         chat_frame.setObjectName("chatColumn")
         chat_frame.setMinimumWidth(0)
         chat_layout = QVBoxLayout(chat_frame)
@@ -602,7 +610,7 @@ class MainWindow(QMainWindow):
         self.composer_hint.setObjectName("composerHint")
         composer_layout.addWidget(self.composer_hint)
         chat_layout.addWidget(composer)
-        main_layout.addWidget(chat_frame, 5)
+        main_layout.addWidget(chat_frame, 4)
         outer.addWidget(main_area, 1)
         root.setLayout(outer)
         self.setCentralWidget(root)
@@ -972,6 +980,12 @@ class MainWindow(QMainWindow):
             self.knowledge_panel.open_search_result(kind, record_id)
 
     def ask_project(self, prompt: str) -> None:
+        self.set_workspace_focus(False)
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText("Finish or stop this reply before asking about another hub.")
+            return
+        self.agent.set_document_context(None)
+        self._sync_document_context()
         self.input_box.setPlainText(prompt)
         self.send_message()
 
@@ -1019,6 +1033,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText('PDF context cleared · general chat')
 
     def _ask_document_notes(self, document_id, prompt):
+        self.set_workspace_focus(False)
         if self.worker is not None and self.worker.isRunning():
             self.status_label.setText('Finish or stop this reply before choosing another PDF.')
             return
@@ -1483,6 +1498,8 @@ class MainWindow(QMainWindow):
         """Keep one conversation and workspace while changing the window size."""
         visible = self.isVisible()
         self._expanded = expanded
+        self.set_workspace_focus(False)
+        self.focus_workspace_button.setVisible(expanded)
         if not expanded and self.isMaximized():
             self.showNormal()
         self.workspace_frame.setVisible(expanded)
@@ -1505,6 +1522,12 @@ class MainWindow(QMainWindow):
         if visible:
             self.show()
             self.raise_()
+
+    def set_workspace_focus(self, focused: bool) -> None:
+        """Expand a page without discarding or replacing the current conversation."""
+        self._workspace_focused = bool(focused and self._expanded)
+        self.chat_frame.setVisible(not self._workspace_focused)
+        self.focus_workspace_button.setText("Show assistant" if self._workspace_focused else "Focus workspace")
 
     def _position_popup(self) -> None:
         from .window_mode import companion_geometry
@@ -1540,7 +1563,25 @@ class MainWindow(QMainWindow):
             self.showMaximized()
 
     def start_cleanup(self) -> None:
+        self.set_workspace_focus(False)
         self.input_box.setPlainText("Scan Downloads for duplicates")
+        self.send_message()
+
+    def choose_cleanup_folder(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            self.status_label.setText("Finish or stop this reply before scanning another folder.")
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder to scan for duplicates", str(WORKSPACE_DIR))
+        if not folder:
+            return
+        from pathlib import Path
+        from .cleanup import CleanupSession
+        session = CleanupSession()
+        session.root = Path(folder)
+        session.active = True
+        self.agent.cleanup_session = session
+        self.set_workspace_focus(False)
+        self.input_box.setPlainText("Scan this folder for duplicates")
         self.send_message()
 
     def open_cleanup_review(self) -> None:

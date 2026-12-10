@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt, QPoint
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication, QDialog
 
 from app.features import ProjectService
@@ -21,6 +23,10 @@ class ProjectsPanelActionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
+        # Offscreen Qt does not discover Windows user fonts automatically.
+        for name in ('segoeui.ttf','seguisb.ttf','consola.ttf'):
+            path=Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/name
+            if path.exists():QFontDatabase.addApplicationFont(str(path))
 
     def test_study_hub_creation_and_ask_button_work(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -38,7 +44,7 @@ class ProjectsPanelActionTests(unittest.TestCase):
                     "target_date": None,
                 }
 
-                panel.add_study_button.click()
+                panel.add_study_button.trigger()
 
             projects = ProjectService(database).list_projects()
             self.assertEqual(1, len(projects))
@@ -46,7 +52,7 @@ class ProjectsPanelActionTests(unittest.TestCase):
             self.assertEqual("Biology revision", panel.title_label.text())
             self.assertTrue(panel.ask_button.isEnabled())
 
-            panel.ask_button.click()
+            panel.ask_button.trigger()
 
             self.assertEqual(1, len(prompt_messages))
             self.assertIn("Biology revision", prompt_messages[0])
@@ -75,6 +81,39 @@ class ProjectsPanelActionTests(unittest.TestCase):
             self.assertEqual("pending", goals.list_milestones(goal["id"])[0]["status"])
             panel.deleteLater()
             self.application.processEvents()
+
+    def test_small_hub_opens_typed_link_without_horizontal_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database=SqliteDatabase(Path(directory)/'amigo.sqlite3',copy_legacy=False)
+            goal=GoalService(database).create_goal('Revise structures and unions for the practical examination')
+            service=ProjectService(database)
+            hub=service.create_project('DSA structures and unions revision with a long title',kind='study')
+            service.link(hub['id'],'goal',goal['id'])
+            panel=ProjectsPanel(database);panel.resize(650,440);panel.show();self.application.processEvents()
+            self.assertLessEqual(panel.minimumSizeHint().width(),650)
+            for button in (panel.open_button,panel.link_button,panel.more_button):
+                point=button.mapTo(panel,QPoint(0,0))
+                self.assertGreaterEqual(point.x(),0)
+                self.assertLessEqual(point.x()+button.width(),panel.width())
+            opened=[];panel.openRequested.connect(lambda kind,record:opened.append((kind,record)))
+            panel.open_button.click()
+            self.assertEqual([('goal',goal['id'])],opened)
+            self.assertEqual(0,panel.related_list.horizontalScrollBar().maximum())
+            panel.close();panel.deleteLater();self.application.processEvents()
+
+    def test_goal_history_and_plan_fit_without_outer_scroll(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database=SqliteDatabase(Path(directory)/'amigo.sqlite3',copy_legacy=False)
+            goal=GoalService(database).create_goal('Complete work for mini project external')
+            panel=GoalManagerPanel(database);panel.resize(650,440);panel.show();self.application.processEvents()
+            self.assertLessEqual(panel.minimumSizeHint().width(),650)
+            self.assertLessEqual(panel.minimumSizeHint().height(),440)
+            self.assertEqual(['Plan','Sources','Activity','History'],[panel.detail_tabs.tabText(i) for i in range(4)])
+            panel.detail_tabs.setCurrentIndex(3);self.application.processEvents()
+            self.assertTrue(panel.event_list.isVisible())
+            self.assertIn('Goal created',panel.event_list.item(0).text())
+            self.assertEqual(Qt.ScrollBarPolicy.ScrollBarAlwaysOff,panel.event_list.horizontalScrollBarPolicy())
+            panel.close();panel.deleteLater();self.application.processEvents()
 
 
 if __name__ == "__main__":

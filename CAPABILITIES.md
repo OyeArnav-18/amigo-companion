@@ -7,7 +7,19 @@ This file is the source of truth for what Amigo's starter code supports. Update 
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
 
-## Latest delivery — learning context and practical study sessions
+## Latest delivery — clearer screens and lab demonstration
+
+- [x] Study Hub has Open selected, Connect and More; connected PDFs open directly in Notes.
+- [x] Goals use Plan, Sources, Activity and History tabs; secondary management actions stay in More.
+- [x] Focus workspace hides chat temporarily while preserving the conversation and draft.
+- [x] Explicit file-opening and scan commands bypass selected PDF chat context; PDF questions retain their scope.
+- [x] Folder picker supports a read-only duplicate scan followed by the existing explicit review.
+- [x] DSA rehearsal: six prepared questions loaded in 6.2 ms; source reveal and final self-review saved successfully in a copied database. Sample cleanup found one exact duplicate among three files and excluded the changed version. No live learning evidence was fabricated and no files were removed.
+- [x] 249 checks: 244 passed, 5 skipped. Schema 12 and existing settings retained.
+
+See [LAB_DEMO.md](LAB_DEMO.md). Fresh local AI explanations remain hardware-dependent; the measured DSA explanation took 100.8 seconds.
+
+## Previous delivery — learning context and practical study sessions
 
 - [x] Learning overview from saved materials, notes, work, assessments, self-reviews and calendar events; relevant context is available to ordinary local chat.
 - [x] Reject the DSA comparison continuation as a bogus exam question; preserve genuine code and numerical givens.

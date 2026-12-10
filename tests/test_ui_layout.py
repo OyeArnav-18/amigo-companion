@@ -38,6 +38,22 @@ class MainWindowWorkspaceLayoutTests(unittest.TestCase):
                 self.assertIs(window.workspace_stack.currentWidget(), window.today_panel)
                 self.assertEqual("Amigo", window.windowTitle())
                 self.assertEqual("?", window.help_button.text())
+                window.input_box.setPlainText('Draft question stays here')
+                window.focus_workspace_button.click()
+                self.assertTrue(window.chat_frame.isHidden())
+                self.assertTrue(window.workspace_frame.isVisible())
+                window.focus_workspace_button.click()
+                self.assertFalse(window.chat_frame.isHidden())
+                self.assertEqual('Draft question stays here',window.input_box.toPlainText())
+                window.input_box.clear()
+                with patch('app.ui.QFileDialog.getExistingDirectory',return_value=str(root)), patch.object(window,'send_message') as send:
+                    window.choose_cleanup_folder()
+                    send.assert_called_once()
+                    self.assertEqual(root,window.agent.cleanup_session.root)
+                    self.assertTrue(window.agent.cleanup_session.active)
+                    self.assertIsNone(window.agent.cleanup_session.plan)
+                    self.assertEqual('Scan this folder for duplicates',window.input_box.toPlainText())
+                window.input_box.clear()
                 for button in (
                     window.today_button,
                     window.goals_button,

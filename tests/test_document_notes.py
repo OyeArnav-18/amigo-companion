@@ -148,6 +148,23 @@ class DocumentNoteTests(DocumentFixture,unittest.TestCase):
         self.assertEqual(doc['id'],agent.document_context_id)
         agent.reset_conversation();self.assertIsNone(agent.document_context_id)
 
+    def test_explicit_scan_bypasses_selected_pdf_but_preserves_its_context(self):
+        doc=self.imported();agent=DesktopAgent(knowledge_service=self.knowledge);agent.stage=2
+        agent.set_document_context(doc['id'])
+        agent.cleanup_session.handle=Mock(return_value='Scan ready. Open Review cleanup.')
+        agent._ollama_chat=Mock(side_effect=AssertionError('A folder scan must not ask the language model'))
+        self.assertIn('Review cleanup',agent.respond('Scan Downloads for duplicates',[]))
+        agent.cleanup_session.handle.assert_called_once()
+        self.assertEqual(doc['id'],agent.document_context_id)
+
+    def test_open_folder_bypasses_selected_pdf(self):
+        doc=self.imported();agent=DesktopAgent(knowledge_service=self.knowledge);agent.stage=2
+        agent.set_document_context(doc['id'])
+        agent._ollama_chat=Mock(side_effect=AssertionError('Opening a folder must not ask the language model'))
+        with patch('app.personal_files.find_personal_items',return_value={'matches':[{'path':str(self.root),'type':'folder','score':100}]}), patch('app.personal_files.open_personal_item',return_value='Opened demo folder.') as opened:
+            self.assertEqual('Opened demo folder.',agent.respond('open folder AMIGO Demo on Desktop',[]))
+            opened.assert_called_once_with(str(self.root))
+
     def test_ambiguous_event_asks_which_pdf_and_keeps_original_question(self):
         first=self.imported()
         other=write_pdf(self.root/'schedule.pdf',['Workshop schedule: starts at 10am.'])
@@ -201,6 +218,14 @@ class DocumentNoteUiTests(DocumentFixture,unittest.TestCase):
         chosen=[];panel.documentAskRequested.connect(lambda document,prompt:chosen.append((document,prompt)))
         panel.use_pdf_button.click();self.assertEqual([(doc['id'],'')],chosen)
         self.assertFalse(panel._save_note());self.assertEqual([],self.knowledge.list_notes())
+        panel.deleteLater();self.app.processEvents()
+
+    def test_hub_material_opens_pdf_notes_with_practice_controls(self):
+        doc=self.imported();panel=self.panel()
+        panel.open_search_result('material',doc['material_id'])
+        self.assertEqual(1,panel.tabs.currentIndex())
+        self.assertEqual(doc['id'],panel._document_id)
+        self.assertTrue(panel.practice_pdf_button.isEnabled())
         panel.deleteLater();self.app.processEvents()
 
     def test_switching_to_pdf_saves_typed_draft_and_does_not_overwrite_pdf(self):

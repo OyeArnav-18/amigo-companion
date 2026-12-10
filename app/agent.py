@@ -1431,7 +1431,13 @@ class DesktopAgent:
                 self.set_document_context(chosen['id'])
                 return self._answer_document_notes(question, history, on_chunk, cancel_event)
             self._pending_document_notes = []
-        if self.knowledge_service is not None and re.search(r"\b(?:notes?|pdfs?|documents?)\b", raw_prompt, re.I) and not re.match(r"(?:open|delete|remove|move|rename)\b", raw_prompt, re.I):
+        desktop_action = self.stage >= 2 and bool(
+            re.match(r"(?:please\s+)?(?:open|scan|clean|clear|delete|remove|recycle|move|rename)\b", raw_prompt, re.I)
+            or (re.match(r"(?:please\s+)?(?:show|find|locate|search)\b", raw_prompt, re.I)
+                and re.search(r"\b(?:files?|folders?|duplicates?|downloads|desktop|documents)\b|\.(?:pdf|docx|txt|md)\b", raw_prompt, re.I))
+            or self._pending_personal_open
+        )
+        if not desktop_action and self.knowledge_service is not None and re.search(r"\b(?:notes?|pdfs?|documents?)\b", raw_prompt, re.I) and not re.match(r"(?:open|delete|remove|move|rename)\b", raw_prompt, re.I):
             from .document_notes import DocumentNotesService
             matches = DocumentNotesService(self.knowledge_service.db, self.knowledge_service).find_mentions(raw_prompt)
             if len(matches) == 1:
@@ -1442,7 +1448,7 @@ class DesktopAgent:
                 self._document_question = raw_prompt
                 return 'Which PDF notes? Reply with a number, or select Use in chat in Notes.\n' + '\n'.join(
                     f"{index+1}. {item['title']} · {item['collection_label']}" for index,item in enumerate(matches))
-        if self.document_context_id:
+        if self.document_context_id and not desktop_action:
             return self._answer_document_notes(raw_prompt, history, on_chunk, cancel_event)
         if self.stage >= 2:
             try:
