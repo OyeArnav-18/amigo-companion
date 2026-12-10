@@ -7,7 +7,16 @@ This file is the source of truth for what Amigo's starter code supports. Update 
 **Project name:** Amigo  
 **Current target:** Windows desktop, local Ollama model, optional Gemini API
 
-## Latest delivery — clearer screens and lab demonstration
+## Latest delivery — interactive garden and readable Today cards
+
+- [x] Garden preview has clickable plants, including an All your work plant and separate goal plants. The compact companion tree also opens the garden.
+- [x] Larger resizable garden animates on opening; each evidence leaf selects its actual saved history record and readable details.
+- [x] History includes activities, completed milestones and study evidence, with goal filters and older-record pagination. State changes and uploads do not manufacture work or mastery.
+- [x] Focus and checklist rows measure wrapped text; completed checkbox sizing is read-only and cannot trigger another completion.
+- [x] Current saved-data previews fit 460, 740 and 1230-pixel widths; all saved records remain unchanged.
+- [x] 258 checks: 253 passed, 5 skipped. No schema or dependency changes.
+
+## Previous delivery — clearer screens and lab demonstration
 
 - [x] Study Hub has Open selected, Connect and More; connected PDFs open directly in Notes.
 - [x] Goals use Plan, Sources, Activity and History tabs; secondary management actions stay in More.

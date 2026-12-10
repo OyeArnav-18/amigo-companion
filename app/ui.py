@@ -1546,6 +1546,11 @@ class MainWindow(QMainWindow):
             self.setGeometry(x, y, width, height)
 
     def _open_glance_page(self, page: str) -> None:
+        if page == 'garden':
+            self.set_expanded(True)
+            self.open_today()
+            self.today_panel.open_garden()
+            return
         if page == "path":
             self.open_learning_path()
             return

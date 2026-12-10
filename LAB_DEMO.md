@@ -11,6 +11,8 @@ Two short flows demonstrate existing, saved functionality. Start with the local 
 5. Open **Learning**, select **dsa**, then **Evidence**. Show the recorded self-review and its details.
 6. Show the assistant and ask **What have I learned so far?** It reads the saved learning records without a model request. Imported files, completed practice, self-ratings and quiz results remain distinct.
 
+To present progress visually, open **Today → Garden → Explore**. The plant grows into view. Select **All your work** to include unlinked activities and DSA study records, or select an individual goal. Click a leaf to highlight its saved record and read the full details. Animation does not add progress. Older records remain accessible through the history list and **Load older records**.
+
 These six questions were generated previously with the local AI and are reused immediately. This is a prepared session, not a claim of fresh generation or automatic grading. Generating a new session or asking a fresh PDF question still depends on local model speed. Optional multiple-choice generation can take longer.
 
 ## 2. Find/open a folder → inspect exact duplicates

@@ -12,6 +12,8 @@ The recommended **AI study session** creates six short-answer questions in one r
 
 Study Hubs now offer Open selected, Connect and More; PDFs open directly in Notes. Goals separate Plan, Sources, Activity and History. **Focus workspace** temporarily hides chat without losing its draft. File commands still work while a PDF is selected. **More options → Scan a folder…** scans a chosen folder before the usual cleanup review. See [LAB_DEMO.md](LAB_DEMO.md) for the prepared DSA study session and sample-file cleanup walkthrough.
 
+**Today → Garden → Explore** opens a larger animated garden. Click a plant to select its goal, or a leaf to read the real activity, completed milestone or study record behind it. **All your work** includes records that have not been linked to a goal. A filter and paginated history list provide keyboard access to all records; animation and viewing never change saved progress. Today’s focus and checklist rows now reserve enough height for wrapped text and native checkboxes.
+
 ## Source quizzes and a calmer notes reader
 
 Knowledge/Notes gives the preview room to read, keeps long titles bounded and moves secondary controls under **More**. **Practise → AI study session** is the recommended short-answer flow. **Multiple-choice AI check** is an optional slower flow with detailed review. **Continue prepared study session** reopens already generated questions; older saved MCQ sets are labelled separately. See [LEARNING_EXPERIENCE_UPDATE.md](LEARNING_EXPERIENCE_UPDATE.md) for the current default and [SOURCE_PRACTICE_UPDATE.md](SOURCE_PRACTICE_UPDATE.md) for MCQ validation details.

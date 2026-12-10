@@ -3,7 +3,7 @@ from __future__ import annotations
 from calendar import monthrange
 from datetime import date, datetime
 
-from PySide6.QtCore import QSize, QTimer, Qt, Signal
+from PySide6.QtCore import QRect, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -35,6 +35,8 @@ from .services import GoalService, KnowledgeLinkService
 from .storage import SqliteDatabase
 from .theme import PRODUCT_STYLE, TODAY_STYLE
 from .today import TodayService
+from .garden import GardenService
+from .garden_ui import GardenCanvas, GardenDialog
 
 
 class DayActivityDialog(QDialog):
@@ -169,61 +171,6 @@ class DotMotif(QWidget):
         painter.end()
 
 
-class GardenPlant(QWidget):
-    """Small plant drawing whose stage comes from recorded goal evidence."""
-
-    def __init__(self, stage: int, status: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.stage = max(0, min(4, int(stage)))
-        self.status = status
-        self.setFixedSize(42, 46)
-
-    def paintEvent(self, _event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        baseline = self.height() - 8
-        painter.setPen(QPen(QColor("#B7C7BA"), 1.4))
-        painter.drawLine(5, baseline, self.width() - 5, baseline)
-        pot = QPainterPath()
-        pot.moveTo(14, baseline - 1)
-        pot.lineTo(18, baseline + 6)
-        pot.lineTo(30, baseline + 6)
-        pot.lineTo(34, baseline - 1)
-        pot.closeSubpath()
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#C58B62"))
-        painter.drawPath(pot)
-        if self.stage == 0:
-            painter.setBrush(QColor("#8C6748"))
-            painter.drawEllipse(20, baseline - 5, 8, 5)
-            painter.end()
-            return
-        green = QColor("#789E72" if self.status == "paused" else "#4E8A5B")
-        dark = QColor("#477651" if self.status == "paused" else "#2F7045")
-        center_x = self.width() // 2
-        top = max(3, baseline - (8 + self.stage * 6))
-        painter.setPen(QPen(dark, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(center_x, baseline - 3, center_x, top)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(green)
-        leaf_positions = []
-        if self.stage >= 2:
-            leaf_positions.extend(((center_x - 11, top + 10), (center_x + 3, top + 16)))
-        if self.stage >= 3:
-            leaf_positions.extend(((center_x - 12, top + 20), (center_x + 4, top + 25)))
-        if self.stage >= 4:
-            leaf_positions.extend(((center_x - 13, top + 3), (center_x + 3, top + 5), (center_x - 5, top - 3)))
-        if self.stage == 1:
-            leaf_positions.append((center_x - 4, top + 2))
-        for x, y in leaf_positions:
-            painter.save()
-            painter.translate(x + 5, y + 3)
-            painter.rotate(-32 if x < center_x else 32)
-            painter.drawEllipse(-5, -3, 10, 6)
-            painter.restore()
-        painter.end()
-
-
 class TodayPanel(QWidget):
     goalRequested = Signal(str)
     projectRequested = Signal(str)
@@ -314,9 +261,10 @@ class TodayPanel(QWidget):
         self.priority_list = QListWidget()
         self.priority_list.setObjectName("priorityList")
         self.priority_list.setWordWrap(True)
-        self.priority_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.priority_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.priority_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.priority_list.itemClicked.connect(self._priority_clicked)
+        self.priority_list.setStyleSheet('QListWidget { padding: 3px; } QListWidget::item { padding: 4px 6px; }')
         focus_layout.addWidget(self.priority_list)
 
         self.priority_empty = QLabel("No focus set for today. Plan a session or goal to set your focus.")
@@ -363,6 +311,7 @@ class TodayPanel(QWidget):
         self.activity_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.activity_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.activity_list.itemChanged.connect(self._activity_item_changed)
+        self.activity_list.setStyleSheet('QListWidget { padding: 3px; } QListWidget::item { padding: 4px 6px; }')
         activity_layout.addWidget(self.activity_list)
 
         self.activity_empty = QLabel("Nothing planned yet for today. Add a task or log completed work.")
@@ -529,25 +478,25 @@ class TodayPanel(QWidget):
 
         # Card 7: Garden (Living visual growth)
         self.garden_card = self._card("gardenCard")
-        garden_layout = QHBoxLayout(self.garden_card)
+        garden_layout = QVBoxLayout(self.garden_card)
         garden_layout.setContentsMargins(8, 5, 8, 5)
         garden_layout.setSpacing(6)
 
-        gard_text_col = QVBoxLayout()
-        gard_text_col.setSpacing(2)
+        gard_text_col = QHBoxLayout()
         garden_title = QLabel("Garden")
         garden_title.setObjectName("sectionTitle")
         garden_title.setToolTip("Growth follows your work")
-        gard_text_col.addWidget(garden_title)
-        garden_hint = QLabel("Growth follows your work.")
-        garden_hint.setObjectName("footnote")
-        garden_hint.setWordWrap(True)
-        gard_text_col.addWidget(garden_hint)
-        garden_layout.addLayout(gard_text_col, 1)
-
-        self.garden_layout = QHBoxLayout()
-        self.garden_layout.setSpacing(6)
-        garden_layout.addLayout(self.garden_layout)
+        gard_text_col.addWidget(garden_title,1)
+        self.garden_button = QPushButton('Explore ↗')
+        self.garden_button.setObjectName('quietAction')
+        self.garden_button.setToolTip('Open your animated garden and saved work history')
+        self.garden_button.clicked.connect(lambda:self.open_garden())
+        gard_text_col.addWidget(self.garden_button)
+        garden_layout.addLayout(gard_text_col)
+        self.garden_preview = GardenCanvas(preview=True)
+        self.garden_preview.setFixedHeight(88)
+        self.garden_preview.plantActivated.connect(self.open_garden)
+        garden_layout.addWidget(self.garden_preview)
         self.col2.addWidget(self.garden_card)
 
         self.col2.addStretch(1)
@@ -559,6 +508,11 @@ class TodayPanel(QWidget):
         self._curiosity_item: dict[str, object] | None = None
         self._ignored_note_id: str | None = None
         self._ignored_topic_id: str | None = None
+        for button in (self.weekly_review_button,self.manage_goals_button,self.garden_button):
+            button.setStyleSheet('QPushButton { padding: 1px 5px; min-height: 16px; border: none; }')
+            button.setFixedHeight(24)
+        for button in (self.previous_month_button,self.next_month_button):
+            button.setStyleSheet('QPushButton { padding: 0px; min-height: 16px; border: none; }')
         self.refresh()
 
     def resizeEvent(self, event) -> None:
@@ -620,6 +574,7 @@ class TodayPanel(QWidget):
         if not all(card.layout() is not None for card in cards):
             return
         compact = self.height() < 520
+        self.garden_preview.setFixedHeight(76 if compact else 88)
         self.col1.setSpacing(4 if compact else 8)
         self.col2.setSpacing(4 if compact else 8)
         self.priority_empty.setMaximumHeight(30 if compact else 40)
@@ -636,34 +591,50 @@ class TodayPanel(QWidget):
                 vertical = 4 if compact else 8
                 layout.setContentsMargins(edge, vertical, edge, vertical)
                 layout.setSpacing(3 if compact else 7)
-        self.priority_list.setFixedHeight(
-            min(2 if compact else 3, self.priority_list.count()) * (26 if compact else 30)
-            if self.priority_list.isVisible() else 0
-        )
+        self._fit_list_rows(self.priority_list, 1 if compact else 3)
         self.goal_list_layout.setSpacing(3 if compact else 5)
-        self.garden_layout.setSpacing(3 if compact else 6)
-
-        if self.activity_list.isVisible():
-            visible_rows = min(2 if compact else 4, self.activity_list.count())
-            self.activity_list.setFixedHeight(visible_rows * 26 + 2)
+        self._fit_list_rows(self.activity_list, 2 if compact else 4)
         if compact:
             limits = (
                 (self.focus_card, 78, 130), (self.activity_card, 68, 128),
                 (self.curiosity_card, 76, 118), (self.goal_card, 60, 112),
                 (self.heatmap_card, 118, 152), (self.continue_card, 62, 94),
-                (self.garden_card, 78, 98),
+                (self.garden_card, 108, 160),
             )
         else:
             limits = (
                 (self.focus_card, 100, 180), (self.activity_card, 88, 196),
                 (self.curiosity_card, 92, 148), (self.goal_card, 72, 142),
                 (self.heatmap_card, 148, 184), (self.continue_card, 72, 118),
-                (self.garden_card, 84, 128),
+                (self.garden_card, 120, 170),
             )
         for card, minimum, maximum in limits:
             layout = card.layout()
             measured = layout.sizeHint().height() if layout else minimum
-            card.setFixedHeight(max(minimum, min(maximum, measured)))
+            if card in (self.focus_card,self.activity_card,self.garden_card):
+                card.setFixedHeight(max(minimum, measured))
+            else:
+                card.setFixedHeight(max(minimum, min(maximum, measured)))
+
+    @staticmethod
+    def _fit_list_rows(widget, visible_rows):
+        if widget.isHidden() or not widget.count():
+            widget.setFixedHeight(0)
+            return
+        metrics=widget.fontMetrics()
+        heights=[]
+        previous=widget.blockSignals(True)
+        try:
+            for index in range(widget.count()):
+                item=widget.item(index)
+                check_space=30 if item.flags() & Qt.ItemFlag.ItemIsUserCheckable else 0
+                width=max(60,widget.viewport().width()-check_space-30)
+                text_height=metrics.boundingRect(QRect(0,0,width,10000),Qt.TextFlag.TextWordWrap,item.text()).height()
+                height=max(32,text_height+14)
+                item.setSizeHint(QSize(0,height));heights.append(height)
+        finally:
+            widget.blockSignals(previous)
+        widget.setFixedHeight(sum(heights[:visible_rows])+10)
 
     def _render_priorities(self, priorities: list[dict[str, object]]) -> None:
         self.priority_list.clear()
@@ -680,14 +651,12 @@ class TodayPanel(QWidget):
             if priority.get("goal_title"):
                 detail += f" · {priority['goal_title']}"
             item = QListWidgetItem(title)
-            item.setToolTip(detail or title)
+            item.setToolTip(title + ('\n'+detail if detail else ''))
             if priority.get("goal_id"):
                 item.setData(Qt.ItemDataRole.UserRole, str(priority["goal_id"]))
             elif priority.get("kind") == "session":
                 item.setData(Qt.ItemDataRole.UserRole, "calendar")
-            item.setSizeHint(QSize(0, 26))
             self.priority_list.addItem(item)
-        self.priority_list.setFixedHeight(self.priority_list.count() * (26 if self.height() < 520 else 30))
 
     def _priority_clicked(self, item: QListWidgetItem) -> None:
         target = str(item.data(Qt.ItemDataRole.UserRole) or "")
@@ -717,11 +686,8 @@ class TodayPanel(QWidget):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if row["status"] == "completed" else Qt.CheckState.Unchecked)
             estimate = f"About {row['estimated_minutes']} min" if row.get("estimated_minutes") else ""
-            item.setToolTip(" · ".join(value for value in (details, estimate, "Checking this records completed work") if value))
-            item.setSizeHint(QSize(0, 28))
+            item.setToolTip(title+'\n'+" · ".join(value for value in (details, estimate, "Checking this records completed work") if value))
             self.activity_list.addItem(item)
-        visible_rows = min(2 if self.height() < 520 else 4, len(entries))
-        self.activity_list.setFixedHeight(visible_rows * 26 + 2)
         self.activity_list.blockSignals(False)
 
     def _render_goals(self, goals: list[dict[str, object]]) -> None:
@@ -896,49 +862,12 @@ class TodayPanel(QWidget):
         self._render_curiosity()
 
     def _render_garden(self) -> None:
-        while self.garden_layout.count():
-            item = self.garden_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.hide()
-                widget.deleteLater()
-        goals = self.today.garden_preview()
-        if not goals:
-            label = QLabel("Create a goal to plant the first seed.")
-            label.setObjectName("metaText")
-            label.setWordWrap(True)
-            self.garden_layout.addWidget(label)
-            return
-        visible_goals = goals[:1 if self.width() < 620 else 2]
-        for goal in visible_goals:
-            activity_count = int(goal.get("activity_count") or 0)
-            completed = int(goal.get("milestone_completed") or 0)
-            stage = 0 if activity_count == 0 and completed == 0 else min(4, 1 + completed + activity_count // 3)
-            if goal["status"] == "completed":
-                stage = 4
-            plant = QWidget()
-            layout = QVBoxLayout(plant)
-            layout.setContentsMargins(0, 0, 0, 0)
-            layout.setSpacing(1)
-            graphic = GardenPlant(stage, str(goal["status"]))
-            layout.addWidget(graphic, 0, Qt.AlignmentFlag.AlignHCenter)
-            title = QLabel(str(goal["title"]))
-            title.setObjectName("gardenGoal")
-            title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            title.setWordWrap(True)
-            title.setMaximumWidth(84)
-            title.setToolTip(str(goal["title"]))
-            layout.addWidget(title)
-            stage_label = QLabel(("Seed", "Sprout", "Leaves", "Branches", "Mature")[stage])
-            stage_label.setObjectName("footnote")
-            stage_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            layout.addWidget(stage_label)
-            self.garden_layout.addWidget(plant)
-        if len(goals) > len(visible_goals):
-            more = QLabel(f"+{len(goals) - len(visible_goals)}")
-            more.setObjectName("footnote")
-            more.setToolTip("Open Goals to see more garden plants.")
-            self.garden_layout.addWidget(more, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.garden_preview.set_plants(GardenService(self.database).plants())
+
+    def open_garden(self, goal_id='') -> None:
+        dialog=GardenDialog(self.database,self,goal_id=str(goal_id or ''))
+        try:dialog.exec()
+        finally:dialog.deleteLater()
 
     def _quick_capture(self) -> None:
         choice, accepted = QInputDialog.getItem(

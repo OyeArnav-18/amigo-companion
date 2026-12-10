@@ -7,11 +7,23 @@ from .today import TodayService
 
 
 class GrowthTree(QWidget):
+    activated = Signal()
     def __init__(self):
         super().__init__()
         self.stage = 0
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName('Open your garden and saved work')
         self.setFixedHeight(65)
         self.setToolTip('Growth reflects recorded activities and completed milestones.')
+
+    def mousePressEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton:self.activated.emit()
+        else:super().mousePressEvent(event)
+
+    def keyPressEvent(self,event):
+        if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter,Qt.Key.Key_Space):self.activated.emit()
+        else:super().keyPressEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -68,6 +80,7 @@ class GlancePanel(QFrame):
         heading.setObjectName('glanceHeading')
         layout.addWidget(heading)
         self.tree = GrowthTree()
+        self.tree.activated.connect(lambda:self.pageRequested.emit('garden'))
         self.tree.setFixedSize(54, 65)
         garden = QHBoxLayout()
         garden.setSpacing(5)
